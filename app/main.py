@@ -1,5 +1,16 @@
 from fastapi import FastAPI
-from app.routers import health
+from app.routers import health, auth, users, courses
+from app.db.database import engine, Base
+from app.models.user import User
+from app.models.course import Course
+from app.models.lesson import Lesson
+from app.routers import lessons
+from app.models.enrollment import Enrollment
+from app.routers import enrollments
+from app.models.progress import Progress
+from app.routers import progress
+
+Base.metadata.create_all(bind=engine)
 
 app = FastAPI(
     title="LearnSphere LMS",
@@ -8,6 +19,12 @@ app = FastAPI(
 )
 
 app.include_router(health.router)
+app.include_router(auth.router)
+app.include_router(users.router)
+app.include_router(courses.router)
+app.include_router(lessons.router)
+app.include_router(enrollments.router)
+app.include_router(progress.router)
 
 
 @app.get("/")
