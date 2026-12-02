@@ -19,3 +19,19 @@ class AttemptResponse(BaseModel):
 
     class Config:
         from_attributes = True
+
+class AnswerReview(BaseModel):
+    question_id: int
+    question_text: str
+    selected_answer: str
+    correct_answer: str
+    is_correct: bool
+
+
+class QuizReviewResponse(BaseModel):
+    attempt_id: int
+    quiz_id: int
+    student_id: int
+    score: int
+    total_questions: int
+    answers: list[AnswerReview]

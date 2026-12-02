@@ -13,6 +13,7 @@ from app.models.quiz import Quiz
 from app.models.question import Question
 from app.routers import quizzes
 from app.models.attempt import Attempt
+from app.models.attempt_answer import AttemptAnswer
 
 Base.metadata.create_all(bind=engine)
 
