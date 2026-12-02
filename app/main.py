@@ -9,6 +9,10 @@ from app.models.enrollment import Enrollment
 from app.routers import enrollments
 from app.models.progress import Progress
 from app.routers import progress
+from app.models.quiz import Quiz
+from app.models.question import Question
+from app.routers import quizzes
+from app.models.attempt import Attempt
 
 Base.metadata.create_all(bind=engine)
 
@@ -25,6 +29,7 @@ app.include_router(courses.router)
 app.include_router(lessons.router)
 app.include_router(enrollments.router)
 app.include_router(progress.router)
+app.include_router(quizzes.router)
 
 
 @app.get("/")
