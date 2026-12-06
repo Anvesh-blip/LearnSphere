@@ -1,11 +1,26 @@
 
-from sqlalchemy import Column, Integer, String, Boolean, ForeignKey
+from sqlalchemy import Column, Integer, String, Boolean, ForeignKey, UniqueConstraint, CheckConstraint
 
 from app.db.database import Base
 
 
 class AttemptAnswer(Base):
     __tablename__ = "attempt_answers"
+    __table_args__ = (
+        UniqueConstraint(
+            "attempt_id",
+            "question_id",
+            name="unique_attempt_question"
+        ),
+        CheckConstraint(
+            "selected_answer IN ('A', 'B', 'C', 'D')",
+            name="valid_selected_answer"
+        ),
+        CheckConstraint(
+            "correct_answer IN ('A', 'B', 'C', 'D')",
+            name="valid_attempt_correct_answer"
+        ),
+    )
 
     id = Column(Integer, primary_key=True, index=True)
 

@@ -64,6 +64,12 @@ def login_user(user_data: UserLogin, db: Session = Depends(get_db)):
             status_code=401,
             detail="Invalid email or password"
         )
+    # Check if user is active
+    if not user.is_active:
+        raise HTTPException(
+            status_code=403,
+            detail="Inactive user"
+        )
 
     # Verify password
     if not password_hash.verify(

@@ -1,53 +1,54 @@
+
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 from datetime import datetime, timezone
 
 from app.db.database import get_db
-from app.core.security import get_current_user
+from app.core.dependencies import require_role
 from app.models.user import User
 from app.models.lesson import Lesson
 from app.models.course import Course
 from app.models.progress import Progress
-from app.schemas.progress import ProgressResponse
 from app.models.enrollment import Enrollment
 from app.schemas.progress import ProgressResponse, CourseProgressResponse
+
 
 router = APIRouter(
     prefix="/progress",
     tags=["Progress"]
 )
 
-@router.post("/{lesson_id}/complete", response_model=ProgressResponse, status_code=201)
+
+# COMPLETE LESSON - Student only
+@router.post(
+    "/{lesson_id}/complete",
+    response_model=ProgressResponse,
+    status_code=201
+)
 def complete_lesson(
     lesson_id: int,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user)
+    current_user: User = Depends(require_role("student"))
 ):
-    # Only students can complete lessons
-    if current_user.role != "student":
-        raise HTTPException(
-            status_code=403,
-            detail="Only students can complete lessons"
-        )
 
     # Check whether the lesson exists
     lesson = db.query(Lesson).filter(
         Lesson.id == lesson_id
     ).first()
 
-    if not lesson:
+    if lesson is None:
         raise HTTPException(
             status_code=404,
             detail="Lesson not found"
         )
 
-    # Check whether the student is enrolled in the course
+    # Check whether the student is enrolled
     enrollment = db.query(Enrollment).filter(
         Enrollment.student_id == current_user.id,
         Enrollment.course_id == lesson.course_id
     ).first()
 
-    if not enrollment:
+    if enrollment is None:
         raise HTTPException(
             status_code=403,
             detail="You are not enrolled in this course"
@@ -79,16 +80,16 @@ def complete_lesson(
 
     return new_progress
 
-@router.get("/my-progress", response_model=list[ProgressResponse])
+
+# GET MY PROGRESS - Student only
+@router.get(
+    "/my-progress",
+    response_model=list[ProgressResponse]
+)
 def get_my_progress(
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user)
+    current_user: User = Depends(require_role("student"))
 ):
-    if current_user.role != "student":
-        raise HTTPException(
-            status_code=403,
-            detail="Only students can view their progress"
-        )
 
     progress_records = db.query(Progress).filter(
         Progress.student_id == current_user.id
@@ -96,24 +97,24 @@ def get_my_progress(
 
     return progress_records
 
-@router.get("/course/{course_id}", response_model=CourseProgressResponse)
+
+# GET COURSE PROGRESS - Enrolled student only
+@router.get(
+    "/course/{course_id}",
+    response_model=CourseProgressResponse
+)
 def get_course_progress(
     course_id: int,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user)
+    current_user: User = Depends(require_role("student"))
 ):
-    if current_user.role != "student":
-        raise HTTPException(
-            status_code=403,
-            detail="Only students can view course progress"
-        )
 
     # Check whether the course exists
     course = db.query(Course).filter(
         Course.id == course_id
     ).first()
 
-    if not course:
+    if course is None:
         raise HTTPException(
             status_code=404,
             detail="Course not found"
@@ -125,7 +126,7 @@ def get_course_progress(
         Enrollment.course_id == course_id
     ).first()
 
-    if not enrollment:
+    if enrollment is None:
         raise HTTPException(
             status_code=403,
             detail="You are not enrolled in this course"
@@ -138,19 +139,21 @@ def get_course_progress(
 
     # Count completed lessons belonging to this course
     completed_lessons = db.query(Progress).join(
-        Lesson, Progress.lesson_id == Lesson.id
+        Lesson,
+        Progress.lesson_id == Lesson.id
     ).filter(
         Progress.student_id == current_user.id,
         Lesson.course_id == course_id,
-        Progress.is_completed == True
+        Progress.is_completed.is_(True)
     ).count()
 
-    # Calculate percentage
+    # Calculate completion percentage
     if total_lessons == 0:
         completion_percentage = 0.0
     else:
         completion_percentage = round(
-            (completed_lessons / total_lessons) * 100, 2
+            (completed_lessons / total_lessons) * 100,
+            2
         )
 
     return {
@@ -159,4 +162,3 @@ def get_course_progress(
         "completed_lessons": completed_lessons,
         "completion_percentage": completion_percentage
     }
-

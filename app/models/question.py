@@ -1,9 +1,14 @@
-from sqlalchemy import Column, Integer, String, Text, ForeignKey
+from sqlalchemy import Column, Integer, String, Text, ForeignKey, CheckConstraint
 from app.db.database import Base
-
 
 class Question(Base):
     __tablename__ = "questions"
+    __table_args__ = (
+        CheckConstraint(
+            "correct_answer IN ('A', 'B', 'C', 'D')",
+            name="valid_correct_answer"
+        ),
+    )
 
     id = Column(Integer, primary_key=True, index=True)
 

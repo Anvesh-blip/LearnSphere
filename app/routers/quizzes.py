@@ -1,14 +1,19 @@
+
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
+
 from app.db.database import get_db
+from app.core.dependencies import require_role
 from app.models.quiz import Quiz
 from app.models.user import User
 from app.models.course import Course
 from app.models.question import Question
-from app.schemas.quiz import QuizCreate, QuizResponse
-from app.schemas.question import QuestionCreate, QuestionResponse
 from app.models.attempt import Attempt
 from app.models.attempt_answer import AttemptAnswer
+from app.models.enrollment import Enrollment
+
+from app.schemas.quiz import QuizCreate, QuizResponse
+from app.schemas.question import QuestionCreate, QuestionResponse
 from app.schemas.attempt import (
     QuizSubmission,
     AttemptResponse,
@@ -19,18 +24,30 @@ from app.schemas.attempt import (
 router = APIRouter(prefix="/quizzes", tags=["Quizzes"])
 
 
+# CREATE QUIZ - INSTRUCTORS ONLY
 @router.post("/", response_model=QuizResponse, status_code=201)
-def create_quiz(quiz_data: QuizCreate, db: Session = Depends(get_db)):
+def create_quiz(
+    quiz_data: QuizCreate,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_role("instructor"))
+):
 
-    # Check whether the course exists
     course = db.query(Course).filter(
         Course.id == quiz_data.course_id
     ).first()
 
     if not course:
-        raise HTTPException(status_code=404, detail="Course not found")
+        raise HTTPException(
+            status_code=404,
+            detail="Course not found"
+        )
 
-    # Create quiz
+    if course.instructor_id != current_user.id:
+        raise HTTPException(
+            status_code=403,
+            detail="You can only create quizzes for your own courses"
+        )
+
     new_quiz = Quiz(
         title=quiz_data.title,
         description=quiz_data.description,
@@ -44,37 +61,85 @@ def create_quiz(quiz_data: QuizCreate, db: Session = Depends(get_db)):
 
     return new_quiz
 
-@router.get("/", response_model=list[QuizResponse])
-def get_quizzes(db: Session = Depends(get_db)):
 
-    quizzes = db.query(Quiz).all()
+# GET ALL QUIZZES - PUBLIC
+@router.get("/", response_model=list[QuizResponse])
+def get_quizzes(
+    db: Session = Depends(get_db)
+):
+
+    quizzes = db.query(Quiz).filter(
+    Quiz.is_published.is_(True)
+    ).all()
 
     return quizzes
 
+
+# GET QUIZ BY ID - PUBLIC
 @router.get("/{quiz_id}", response_model=QuizResponse)
-def get_quiz(quiz_id: int, db: Session = Depends(get_db)):
+def get_quiz(
+    quiz_id: int,
+    db: Session = Depends(get_db)
+):
 
     quiz = db.query(Quiz).filter(
         Quiz.id == quiz_id
     ).first()
 
     if not quiz:
-        raise HTTPException(status_code=404, detail="Quiz not found")
+        raise HTTPException(
+            status_code=404,
+            detail="Quiz not found"
+    )
+
+    if not quiz.is_published:
+        raise HTTPException(
+            status_code=404,
+            detail="Quiz not found"
+    )
 
     return quiz
 
-@router.post("/{quiz_id}/questions", response_model=QuestionResponse, status_code=201)
-def add_question(quiz_id: int, question_data: QuestionCreate, db: Session = Depends(get_db)):
 
-    # Check if quiz exists
+# ADD QUESTION - COURSE OWNER INSTRUCTOR ONLY
+@router.post(
+    "/{quiz_id}/questions",
+    response_model=QuestionResponse,
+    status_code=201
+)
+def add_question(
+    quiz_id: int,
+    question_data: QuestionCreate,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_role("instructor"))
+):
+
     quiz = db.query(Quiz).filter(
         Quiz.id == quiz_id
     ).first()
 
     if not quiz:
-        raise HTTPException(status_code=404, detail="Quiz not found")
+        raise HTTPException(
+            status_code=404,
+            detail="Quiz not found"
+        )
 
-    # Create question
+    course = db.query(Course).filter(
+        Course.id == quiz.course_id
+    ).first()
+
+    if not course:
+        raise HTTPException(
+            status_code=404,
+            detail="Course not found"
+        )
+
+    if course.instructor_id != current_user.id:
+        raise HTTPException(
+            status_code=403,
+            detail="You can only add questions to your own course quizzes"
+        )
+
     new_question = Question(
         question_text=question_data.question_text,
         option_a=question_data.option_a,
@@ -85,65 +150,105 @@ def add_question(quiz_id: int, question_data: QuestionCreate, db: Session = Depe
         quiz_id=quiz_id
     )
 
-    # Save to database
     db.add(new_question)
     db.commit()
     db.refresh(new_question)
 
     return new_question
 
-@router.get("/{quiz_id}/questions", response_model=list[QuestionResponse])
-def get_quiz_questions(quiz_id: int, db: Session = Depends(get_db)):
 
-    # Check whether quiz exists
+# GET QUIZ QUESTIONS - PUBLIC
+@router.get(
+    "/{quiz_id}/questions",
+    response_model=list[QuestionResponse]
+)
+def get_quiz_questions(
+    quiz_id: int,
+    db: Session = Depends(get_db)
+):
+
     quiz = db.query(Quiz).filter(
         Quiz.id == quiz_id
     ).first()
 
     if not quiz:
-        raise HTTPException(status_code=404, detail="Quiz not found")
+        raise HTTPException(
+            status_code=404,
+            detail="Quiz not found"
+    )
 
-    # Get questions belonging to this quiz
+    if not quiz.is_published:
+        raise HTTPException(
+            status_code=404,
+            detail="Quiz not found"
+    )
+
     questions = db.query(Question).filter(
         Question.quiz_id == quiz_id
     ).all()
 
     return questions
 
-@router.post("/{quiz_id}/submit/{student_id}", response_model=AttemptResponse, status_code=201)
+
+# SUBMIT QUIZ - STUDENTS ONLY
+@router.post(
+    "/{quiz_id}/submit/{student_id}",
+    response_model=AttemptResponse,
+    status_code=201
+)
 def submit_quiz(
     quiz_id: int,
     student_id: int,
     submission: QuizSubmission,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_role("student"))
 ):
 
-    # Check quiz exists
+    # Prevent submitting on behalf of another student
+    if student_id != current_user.id:
+        raise HTTPException(
+            status_code=403,
+            detail="You can only submit quizzes for your own account"
+        )
+
     quiz = db.query(Quiz).filter(
         Quiz.id == quiz_id
     ).first()
 
     if not quiz:
-        raise HTTPException(status_code=404, detail="Quiz not found")
+        raise HTTPException(
+            status_code=404,
+            detail="Quiz not found"
+    )
 
-    # Check student exists
-    student = db.query(User).filter(
-        User.id == student_id
+    if not quiz.is_published:
+        raise HTTPException(
+            status_code=403,
+            detail="This quiz is not published yet"
+    )
+
+    # Check course enrollment
+    enrollment = db.query(Enrollment).filter(
+        Enrollment.student_id == current_user.id,
+        Enrollment.course_id == quiz.course_id
     ).first()
 
-    if not student:
-        raise HTTPException(status_code=404, detail="Student not found")
+    if not enrollment:
+        raise HTTPException(
+            status_code=403,
+            detail="You must enroll in this course before submitting the quiz"
+        )
 
-    # Get quiz questions
     questions = db.query(Question).filter(
         Question.quiz_id == quiz_id
     ).all()
 
     if not questions:
-        raise HTTPException(status_code=400, detail="Quiz has no questions")
+        raise HTTPException(
+            status_code=400,
+            detail="Quiz has no questions"
+        )
 
-    
-    # Calculate score and prepare answer records
     score = 0
     answer_records = []
 
@@ -188,9 +293,8 @@ def submit_quiz(
             "is_correct": is_correct
         })
 
-    # Save attempt
     new_attempt = Attempt(
-        student_id=student_id,
+        student_id=current_user.id,
         quiz_id=quiz_id,
         score=score,
         total_questions=len(questions)
@@ -200,8 +304,8 @@ def submit_quiz(
     db.commit()
     db.refresh(new_attempt)
 
-    # Save individual answers
     for record in answer_records:
+
         new_answer = AttemptAnswer(
             attempt_id=new_attempt.id,
             question_id=record["question_id"],
@@ -217,38 +321,46 @@ def submit_quiz(
     return new_attempt
 
 
-@router.get("/attempts/student/{student_id}", response_model=list[AttemptResponse])
+# GET STUDENT ATTEMPTS - OWN RECORDS ONLY
+@router.get(
+    "/attempts/student/{student_id}",
+    response_model=list[AttemptResponse]
+)
 def get_student_attempts(
     student_id: int,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_role("student"))
 ):
 
-    # Check whether student exists
-    student = db.query(User).filter(
-        User.id == student_id
-    ).first()
-
-    if not student:
+    if student_id != current_user.id:
         raise HTTPException(
-            status_code=404,
-            detail="Student not found"
+            status_code=403,
+            detail="You can only view your own attempts"
         )
 
-    # Get all attempts by this student
     attempts = db.query(Attempt).filter(
-        Attempt.student_id == student_id
-    ).order_by(Attempt.submitted_at.desc()).all()
+        Attempt.student_id == current_user.id
+    ).order_by(
+        Attempt.submitted_at.desc()
+    ).all()
 
     return attempts
 
-@router.get("/attempts/{attempt_id}", response_model=AttemptResponse)
+
+# GET SINGLE ATTEMPT - OWN RECORDS ONLY
+@router.get(
+    "/attempts/{attempt_id}",
+    response_model=AttemptResponse
+)
 def get_attempt(
     attempt_id: int,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_role("student"))
 ):
 
     attempt = db.query(Attempt).filter(
-        Attempt.id == attempt_id
+        Attempt.id == attempt_id,
+        Attempt.student_id == current_user.id
     ).first()
 
     if not attempt:
@@ -260,18 +372,20 @@ def get_attempt(
     return attempt
 
 
+# REVIEW ATTEMPT - OWN RECORDS ONLY
 @router.get(
     "/attempts/{attempt_id}/review",
     response_model=QuizReviewResponse
 )
 def review_quiz_attempt(
     attempt_id: int,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_role("student"))
 ):
 
-    # Find the attempt
     attempt = db.query(Attempt).filter(
-        Attempt.id == attempt_id
+        Attempt.id == attempt_id,
+        Attempt.student_id == current_user.id
     ).first()
 
     if not attempt:
@@ -280,7 +394,6 @@ def review_quiz_attempt(
             detail="Attempt not found"
         )
 
-    # Get saved answers and their questions
     answer_rows = db.query(
         AttemptAnswer,
         Question
@@ -291,10 +404,10 @@ def review_quiz_attempt(
         AttemptAnswer.attempt_id == attempt_id
     ).all()
 
-    # Prepare answer review
     answer_reviews = []
 
     for answer_record, question in answer_rows:
+
         answer_reviews.append(
             AnswerReview(
                 question_id=question.id,

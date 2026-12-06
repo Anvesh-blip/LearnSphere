@@ -1,19 +1,29 @@
 from fastapi import FastAPI
-from app.routers import health, auth, users, courses
+
 from app.db.database import engine, Base
+
+# Models
 from app.models.user import User
 from app.models.course import Course
 from app.models.lesson import Lesson
-from app.routers import lessons
 from app.models.enrollment import Enrollment
-from app.routers import enrollments
 from app.models.progress import Progress
-from app.routers import progress
 from app.models.quiz import Quiz
 from app.models.question import Question
-from app.routers import quizzes
 from app.models.attempt import Attempt
 from app.models.attempt_answer import AttemptAnswer
+
+# Routers
+from app.routers import (
+    health,
+    auth,
+    users,
+    courses,
+    lessons,
+    enrollments,
+    progress,
+    quizzes
+)
 
 Base.metadata.create_all(bind=engine)
 

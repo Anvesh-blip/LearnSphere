@@ -1,4 +1,4 @@
-from sqlalchemy import Column, Integer, DateTime, ForeignKey
+from sqlalchemy import Column, Integer, DateTime, ForeignKey, CheckConstraint
 from sqlalchemy.sql import func
 
 from app.db.database import Base
@@ -6,6 +6,16 @@ from app.db.database import Base
 
 class Attempt(Base):
     __tablename__ = "attempts"
+    __table_args__ = (
+        CheckConstraint(
+            "score >= 0 AND score <= total_questions",
+            name="valid_attempt_score"
+        ),
+        CheckConstraint(
+            "total_questions > 0",
+            name="positive_total_questions"
+        ),
+    )
 
     id = Column(Integer, primary_key=True, index=True)
 

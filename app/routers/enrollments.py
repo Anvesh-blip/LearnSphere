@@ -1,37 +1,35 @@
+
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
 from app.db.database import get_db
-from app.core.security import get_current_user
+from app.core.dependencies import require_role
 from app.models.user import User
 from app.models.course import Course
 from app.models.enrollment import Enrollment
 from app.schemas.enrollment import EnrollmentCreate, EnrollmentResponse
+
 
 router = APIRouter(
     prefix="/enrollments",
     tags=["Enrollments"]
 )
 
+
+# ENROLL IN COURSE - Student only
 @router.post("/", response_model=EnrollmentResponse, status_code=201)
 def enroll_in_course(
     enrollment_data: EnrollmentCreate,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user)
+    current_user: User = Depends(require_role("student"))
 ):
-    # Only students can enroll
-    if current_user.role != "student":
-        raise HTTPException(
-            status_code=403,
-            detail="Only students can enroll in courses"
-        )
 
     # Check whether the course exists
     course = db.query(Course).filter(
         Course.id == enrollment_data.course_id
     ).first()
 
-    if not course:
+    if course is None:
         raise HTTPException(
             status_code=404,
             detail="Course not found"
@@ -61,16 +59,13 @@ def enroll_in_course(
 
     return new_enrollment
 
+
+# GET MY ENROLLMENTS - Student only
 @router.get("/my-courses", response_model=list[EnrollmentResponse])
 def get_my_enrollments(
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user)
+    current_user: User = Depends(require_role("student"))
 ):
-    if current_user.role != "student":
-        raise HTTPException(
-            status_code=403,
-            detail="Only students can view their enrollments"
-        )
 
     enrollments = db.query(Enrollment).filter(
         Enrollment.student_id == current_user.id
@@ -78,24 +73,21 @@ def get_my_enrollments(
 
     return enrollments
 
+
+# GET SINGLE ENROLLMENT - Student only
 @router.get("/{enrollment_id}", response_model=EnrollmentResponse)
 def get_enrollment(
     enrollment_id: int,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user)
+    current_user: User = Depends(require_role("student"))
 ):
-    if current_user.role != "student":
-        raise HTTPException(
-            status_code=403,
-            detail="Only students can view enrollment details"
-        )
 
     enrollment = db.query(Enrollment).filter(
         Enrollment.id == enrollment_id,
         Enrollment.student_id == current_user.id
     ).first()
 
-    if not enrollment:
+    if enrollment is None:
         raise HTTPException(
             status_code=404,
             detail="Enrollment not found"
@@ -103,24 +95,21 @@ def get_enrollment(
 
     return enrollment
 
+
+# CANCEL ENROLLMENT - Student only
 @router.delete("/{enrollment_id}")
 def cancel_enrollment(
     enrollment_id: int,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user)
+    current_user: User = Depends(require_role("student"))
 ):
-    if current_user.role != "student":
-        raise HTTPException(
-            status_code=403,
-            detail="Only students can cancel enrollments"
-        )
 
     enrollment = db.query(Enrollment).filter(
         Enrollment.id == enrollment_id,
         Enrollment.student_id == current_user.id
     ).first()
 
-    if not enrollment:
+    if enrollment is None:
         raise HTTPException(
             status_code=404,
             detail="Enrollment not found"
@@ -129,4 +118,6 @@ def cancel_enrollment(
     db.delete(enrollment)
     db.commit()
 
-    return {"message": "Enrollment cancelled successfully"}
+    return {
+        "message": "Enrollment cancelled successfully"
+    }

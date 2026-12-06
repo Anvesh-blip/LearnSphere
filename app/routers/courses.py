@@ -1,8 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
-
 from app.db.database import get_db
-from app.core.dependencies import get_current_user
+from app.core.dependencies import get_current_user, require_role
 from app.models.user import User
 from app.models.course import Course
 from app.schemas.course import CourseCreate, CourseResponse, CourseUpdate
@@ -14,13 +13,8 @@ router = APIRouter(prefix="/courses", tags=["Courses"])
 def create_course(
     course_data: CourseCreate,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user)
+    current_user: User = Depends(require_role("instructor"))
 ):
-    if current_user.role != "instructor":
-        raise HTTPException(
-            status_code=403,
-            detail="Only instructors can create courses"
-        )
 
     new_course = Course(
         title=course_data.title,
@@ -62,7 +56,7 @@ def update_course(
     course_id: int,
     course_data: CourseUpdate,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user)
+    current_user: User = Depends(require_role("instructor"))
 ):
     course = db.query(Course).filter(
         Course.id == course_id
@@ -93,7 +87,7 @@ def update_course(
 def delete_course(
     course_id: int,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user)
+    current_user: User = Depends(require_role("instructor"))
 ):
     course = db.query(Course).filter(
         Course.id == course_id

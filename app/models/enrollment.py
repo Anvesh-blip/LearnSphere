@@ -1,11 +1,17 @@
-from sqlalchemy import Column, Integer, ForeignKey, DateTime
+from sqlalchemy import Column, Integer, ForeignKey, DateTime, UniqueConstraint
 from sqlalchemy.sql import func
-
 from app.db.database import Base
 
 
 class Enrollment(Base):
     __tablename__ = "enrollments"
+    __table_args__ = (
+        UniqueConstraint(
+            "student_id",
+            "course_id",
+            name="unique_student_course"
+        ),
+    )
 
     id = Column(Integer, primary_key=True, index=True)
 

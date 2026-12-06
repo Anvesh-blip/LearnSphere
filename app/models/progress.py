@@ -1,11 +1,16 @@
-from sqlalchemy import Column, Integer, Boolean, ForeignKey, DateTime
+from sqlalchemy import Column, Integer, Boolean, ForeignKey, DateTime, UniqueConstraint
 from sqlalchemy.sql import func
-
 from app.db.database import Base
-
 
 class Progress(Base):
     __tablename__ = "lesson_progress"
+    __table_args__ = (
+        UniqueConstraint(
+            "student_id",
+            "lesson_id",
+            name="unique_student_lesson_progress"
+        ),
+    )
 
     id = Column(Integer, primary_key=True, index=True)
 
