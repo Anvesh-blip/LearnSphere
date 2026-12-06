@@ -1,4 +1,5 @@
-from pydantic import BaseModel, Field
+
+from pydantic import BaseModel, Field, ConfigDict
 
 
 class CourseCreate(BaseModel):
@@ -8,6 +9,8 @@ class CourseCreate(BaseModel):
 
 
 class CourseResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
     id: int
     title: str
     description: str
@@ -15,8 +18,6 @@ class CourseResponse(BaseModel):
     is_published: bool
     instructor_id: int
 
-    class Config:
-        from_attributes = True
 
 class CourseUpdate(BaseModel):
     title: str = Field(min_length=3, max_length=200)

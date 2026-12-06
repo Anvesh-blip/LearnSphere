@@ -1,4 +1,5 @@
-from pydantic import BaseModel
+
+from pydantic import BaseModel, ConfigDict
 
 
 class AnswerSubmission(BaseModel):
@@ -11,14 +12,14 @@ class QuizSubmission(BaseModel):
 
 
 class AttemptResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
     id: int
     student_id: int
     quiz_id: int
     score: int
     total_questions: int
 
-    class Config:
-        from_attributes = True
 
 class AnswerReview(BaseModel):
     question_id: int

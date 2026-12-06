@@ -1,4 +1,5 @@
-from pydantic import BaseModel, EmailStr, Field
+
+from pydantic import BaseModel, EmailStr, Field, ConfigDict
 
 
 class UserCreate(BaseModel):
@@ -9,14 +10,14 @@ class UserCreate(BaseModel):
 
 
 class UserResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
     id: int
     full_name: str
     email: EmailStr
     role: str
     is_active: bool
 
-    class Config:
-        from_attributes = True
 
 class UserLogin(BaseModel):
     email: EmailStr

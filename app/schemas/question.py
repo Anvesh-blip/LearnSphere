@@ -1,4 +1,5 @@
-from pydantic import BaseModel, Field
+
+from pydantic import BaseModel, Field, ConfigDict
 
 
 class QuestionCreate(BaseModel):
@@ -13,6 +14,8 @@ class QuestionCreate(BaseModel):
 
 
 class QuestionResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
     id: int
     question_text: str
 
@@ -22,6 +25,3 @@ class QuestionResponse(BaseModel):
     option_d: str
 
     quiz_id: int
-
-    class Config:
-        from_attributes = True

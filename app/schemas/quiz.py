@@ -1,4 +1,5 @@
-from pydantic import BaseModel, Field
+
+from pydantic import BaseModel, Field, ConfigDict
 
 
 class QuizCreate(BaseModel):
@@ -9,11 +10,10 @@ class QuizCreate(BaseModel):
 
 
 class QuizResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
     id: int
     title: str
     description: str | None
     course_id: int
     is_published: bool
-
-    class Config:
-        from_attributes = True

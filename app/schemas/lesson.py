@@ -1,4 +1,5 @@
-from pydantic import BaseModel, Field
+
+from pydantic import BaseModel, Field, ConfigDict
 from typing import Optional
 
 
@@ -10,12 +11,11 @@ class LessonCreate(BaseModel):
 
 
 class LessonResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
     id: int
     title: str
     content: Optional[str]
     video_url: Optional[str]
     order: int
     course_id: int
-
-    class Config:
-        from_attributes = True
