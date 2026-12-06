@@ -1,5 +1,15 @@
-SECRET_KEY = "learnsphere_dev_secret_key_change_later_2026"
+import os
+from dotenv import load_dotenv
 
-ALGORITHM = "HS256"
+load_dotenv()
 
-ACCESS_TOKEN_EXPIRE_MINUTES = 30
+SECRET_KEY = os.getenv("SECRET_KEY")
+
+if not SECRET_KEY:
+    raise RuntimeError("SECRET_KEY is missing from .env")
+
+ALGORITHM = os.getenv("ALGORITHM", "HS256")
+
+ACCESS_TOKEN_EXPIRE_MINUTES = int(
+    os.getenv("ACCESS_TOKEN_EXPIRE_MINUTES", "30")
+)
