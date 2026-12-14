@@ -1,5 +1,5 @@
 
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useCallback } from 'react'
 import './InstructorDashboard.css'
 
 const API_URL = 'http://127.0.0.1:8000'
@@ -103,7 +103,7 @@ function InstructorDashboard({ user, onLogout }) {
   }
 
   // FETCH DASHBOARD DATA
-  const fetchDashboardData = async () => {
+  const fetchDashboardData = useCallback(async () => {
     setLoading(true)
     setError('')
 
@@ -135,9 +135,11 @@ function InstructorDashboard({ user, onLogout }) {
         throw new Error('Unable to load instructor dashboard.')
       }
 
-      const statsData = await statsResponse.json()
-      const coursesData = await coursesResponse.json()
-      const quizzesData = await quizzesResponse.json()
+      const [statsData, coursesData, quizzesData] = await Promise.all([
+        statsResponse.json(),
+        coursesResponse.json(),
+        quizzesResponse.json(),
+      ])
 
       setStats(statsData)
       setCourses(coursesData)
@@ -148,11 +150,16 @@ function InstructorDashboard({ user, onLogout }) {
     } finally {
       setLoading(false)
     }
-  }
-
-  useEffect(() => {
-    fetchDashboardData()
   }, [])
+
+  // LOAD DASHBOARD ON COMPONENT MOUNT
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      void fetchDashboardData()
+    }, 0)
+
+    return () => clearTimeout(timer)
+  }, [fetchDashboardData])
 
   // CREATE COURSE
   const openCreateCourse = () => {
@@ -741,7 +748,6 @@ function InstructorDashboard({ user, onLogout }) {
       }
 
       setSuccessMessage(`"${quiz.title}" published successfully!`)
-
       await fetchDashboardData()
     } catch (err) {
       setQuizError(err.message)
@@ -1252,7 +1258,6 @@ function InstructorDashboard({ user, onLogout }) {
           {/* PERFORMANCE ANALYTICS */}
           {!loading && !error && activeSection === 'Performance' && (
             <section className="instructor-performance">
-
               <div className="instructor-course-header">
                 <div>
                   <h2>Performance Analytics</h2>
@@ -1291,7 +1296,6 @@ function InstructorDashboard({ user, onLogout }) {
                 !performanceError &&
                 performance && (
                   <>
-                    {/* OVERALL PERFORMANCE */}
                     <h2 className="instructor-section-title">
                       Overall Performance
                     </h2>
@@ -1318,7 +1322,6 @@ function InstructorDashboard({ user, onLogout }) {
                       </div>
                     </div>
 
-                    {/* QUIZ-WISE PERFORMANCE */}
                     <h2 className="instructor-section-title">
                       Quiz-wise Performance
                     </h2>
@@ -1367,7 +1370,6 @@ function InstructorDashboard({ user, onLogout }) {
                       </div>
                     )}
 
-                    {/* STUDENT-WISE PERFORMANCE */}
                     <h2 className="instructor-section-title">
                       Student-wise Performance
                     </h2>

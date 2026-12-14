@@ -1,5 +1,5 @@
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import "./StudentQuizzes.css";
 
 const API_URL = "http://127.0.0.1:8000";
@@ -17,6 +17,7 @@ function StudentQuizzes({ user }) {
   const [historyError, setHistoryError] = useState("");
   const [loadingReview, setLoadingReview] = useState(false);
 
+  // Loading and error states
   const [loading, setLoading] = useState(true);
   const [loadingQuestions, setLoadingQuestions] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -24,7 +25,8 @@ function StudentQuizzes({ user }) {
 
   const token = sessionStorage.getItem("access_token");
 
-  async function apiRequest(url, options = {}) {
+  // API request helper
+  const apiRequest = useCallback(async (url, options = {}) => {
     const response = await fetch(`${API_URL}${url}`, {
       ...options,
       headers: {
@@ -36,43 +38,56 @@ function StudentQuizzes({ user }) {
 
     if (!response.ok) {
       const data = await response.json().catch(() => ({}));
+
       throw new Error(
         data.detail || `Request failed with status ${response.status}`
       );
     }
 
     return response.json();
-  }
+  }, [token]);
 
   // Load published quizzes
   useEffect(() => {
+    const controller = new AbortController();
+
     async function loadQuizzes() {
       try {
-        setLoading(true);
-        setError("");
+        const data = await apiRequest("/quizzes/", {
+          signal: controller.signal,
+        });
 
-        const data = await apiRequest("/quizzes/");
-
-        setQuizzes(data.filter((quiz) => quiz.is_published));
+        if (!controller.signal.aborted) {
+          setQuizzes(data.filter((quiz) => quiz.is_published));
+        }
       } catch (err) {
-        setError(err.message);
+        if (!controller.signal.aborted) {
+          setError(err.message);
+        }
       } finally {
-        setLoading(false);
+        if (!controller.signal.aborted) {
+          setLoading(false);
+        }
       }
     }
 
     loadQuizzes();
-  }, []);
+
+    return () => controller.abort();
+  }, [apiRequest]);
 
   // Load previous quiz attempts
-  async function loadQuizHistory() {
+  const loadQuizHistory = useCallback(async () => {
+    if (!user?.id) {
+      setAttempts([]);
+      setHistoryError("Student information not available.");
+      setLoadingHistory(false);
+      return;
+    }
+
     try {
       setLoadingHistory(true);
       setHistoryError("");
-
-      if (!user?.id) {
-        throw new Error("Student information not available.");
-      }
 
       const data = await apiRequest(
         `/quizzes/attempts/student/${user.id}`
@@ -84,11 +99,16 @@ function StudentQuizzes({ user }) {
     } finally {
       setLoadingHistory(false);
     }
-  }
+  }, [apiRequest, user]);
 
+  // Load quiz history when the student changes
   useEffect(() => {
-    loadQuizHistory();
-  }, [user?.id]);
+    const timer = setTimeout(() => {
+      loadQuizHistory();
+    }, 0);
+
+    return () => clearTimeout(timer);
+  }, [loadQuizHistory]);
 
   // Open a new quiz
   async function openQuiz(quiz) {
