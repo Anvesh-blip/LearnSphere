@@ -19,7 +19,10 @@ class AssignmentSubmissionResponse(BaseModel):
 
 class AssignmentReview(BaseModel):
     marks_obtained: float = Field(ge=0)
-    feedback: Optional[str] = Field(default=None, max_length=5000)
+    feedback: Optional[str] = Field(
+        default=None,
+        max_length=5000
+    )
 
 class InstructorAssignmentSubmissionResponse(BaseModel):
     id: int
@@ -32,3 +35,15 @@ class InstructorAssignmentSubmissionResponse(BaseModel):
     marks_obtained: Optional[float] = None
     feedback: Optional[str] = None
     reviewed_at: Optional[datetime] = None
+
+class StudentAssignmentSubmissionResponse(BaseModel):
+    id: int
+    assignment_id: int
+    student_id: int
+    file_name: str
+    submitted_at: datetime
+    marks_obtained: Optional[float] = None
+    feedback: Optional[str] = None
+    reviewed_at: Optional[datetime] = None
+
+    model_config = ConfigDict(from_attributes=True)

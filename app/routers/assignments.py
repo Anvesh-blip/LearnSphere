@@ -29,9 +29,10 @@ from app.schemas.assignment import (
 )
 from app.schemas.assignment_submission import (
     AssignmentSubmissionResponse,
-    InstructorAssignmentSubmissionResponse
+    InstructorAssignmentSubmissionResponse,
+    AssignmentReview,
+    StudentAssignmentSubmissionResponse
 )
-
 
 router = APIRouter(
     prefix="/courses",
@@ -470,3 +471,108 @@ def get_assignment_submissions(
         }
         for submission, student in results
     ]
+# REVIEW ASSIGNMENT SUBMISSION - INSTRUCTOR
+@router.put(
+    "/assignments/submissions/{submission_id}/review",
+    response_model=AssignmentSubmissionResponse
+)
+def review_assignment_submission(
+    submission_id: int,
+    review: AssignmentReview,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_role("instructor"))
+):
+    submission = db.query(AssignmentSubmission).filter(
+        AssignmentSubmission.id == submission_id
+    ).first()
+
+    if submission is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Submission not found"
+        )
+
+    assignment = db.query(Assignment).filter(
+        Assignment.id == submission.assignment_id
+    ).first()
+
+    if assignment is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Assignment not found"
+        )
+
+    course = db.query(Course).filter(
+        Course.id == assignment.course_id
+    ).first()
+
+    if course is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Course not found"
+        )
+
+    if course.instructor_id != current_user.id:
+        raise HTTPException(
+            status_code=403,
+            detail="You can only review submissions for your own courses"
+        )
+
+    if review.marks_obtained > assignment.max_marks:
+        raise HTTPException(
+            status_code=422,
+            detail=f"Marks cannot exceed {assignment.max_marks}"
+        )
+
+    submission.marks_obtained = review.marks_obtained
+    submission.feedback = review.feedback
+    submission.reviewed_at = datetime.now(timezone.utc)
+
+    db.commit()
+    db.refresh(submission)
+
+    return submission
+
+# GET MY ASSIGNMENT SUBMISSION - STUDENT
+@router.get(
+    "/assignments/{assignment_id}/my-submission",
+    response_model=StudentAssignmentSubmissionResponse
+)
+def get_my_assignment_submission(
+    assignment_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_role("student"))
+):
+    assignment = db.query(Assignment).filter(
+        Assignment.id == assignment_id
+    ).first()
+
+    if assignment is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Assignment not found"
+        )
+
+    enrollment = db.query(Enrollment).filter(
+        Enrollment.student_id == current_user.id,
+        Enrollment.course_id == assignment.course_id
+    ).first()
+
+    if enrollment is None:
+        raise HTTPException(
+            status_code=403,
+            detail="You must enroll in this course to view submissions"
+        )
+
+    submission = db.query(AssignmentSubmission).filter(
+        AssignmentSubmission.assignment_id == assignment_id,
+        AssignmentSubmission.student_id == current_user.id
+    ).first()
+
+    if submission is None:
+        raise HTTPException(
+            status_code=404,
+            detail="You have not submitted this assignment"
+        )
+
+    return submission
