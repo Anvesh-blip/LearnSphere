@@ -4,3 +4,13 @@ __pycache__/
 .env
 .idea/
 .vscode/
+# Uploaded user files
+uploads/
+
+# Python test and environment files
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Frontend build output
+frontend/dist/

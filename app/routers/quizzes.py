@@ -61,6 +61,76 @@ def create_quiz(
 
     return new_quiz
 
+# GET ALL QUIZZES CREATED FOR INSTRUCTOR'S COURSES
+@router.get("/instructor/my-quizzes", response_model=list[QuizResponse])
+def get_instructor_quizzes(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_role("instructor"))
+):
+    quizzes = (
+        db.query(Quiz)
+        .join(Course, Quiz.course_id == Course.id)
+        .filter(Course.instructor_id == current_user.id)
+        .all()
+    )
+
+    return quizzes
+
+# PUBLISH QUIZ - COURSE OWNER INSTRUCTOR ONLY
+@router.patch("/{quiz_id}/publish", response_model=QuizResponse)
+def publish_quiz(
+    quiz_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_role("instructor"))
+):
+    # Find quiz
+    quiz = db.query(Quiz).filter(
+        Quiz.id == quiz_id
+    ).first()
+
+    if not quiz:
+        raise HTTPException(
+            status_code=404,
+            detail="Quiz not found"
+        )
+
+    # Find associated course
+    course = db.query(Course).filter(
+        Course.id == quiz.course_id
+    ).first()
+
+    if not course:
+        raise HTTPException(
+            status_code=404,
+            detail="Course not found"
+        )
+
+    # Check course ownership
+    if course.instructor_id != current_user.id:
+        raise HTTPException(
+            status_code=403,
+            detail="You can only publish quizzes for your own courses"
+        )
+
+    # Check whether quiz has questions
+    question_count = db.query(Question).filter(
+        Question.quiz_id == quiz_id
+    ).count()
+
+    if question_count == 0:
+        raise HTTPException(
+            status_code=400,
+            detail="Add at least one question before publishing the quiz"
+        )
+
+    # Publish quiz
+    quiz.is_published = True
+
+    db.commit()
+    db.refresh(quiz)
+
+    return quiz
+
 
 # GET ALL QUIZZES - PUBLIC
 @router.get("/", response_model=list[QuizResponse])
@@ -99,6 +169,118 @@ def get_quiz(
     )
 
     return quiz
+
+
+# GET INSTRUCTOR PERFORMANCE - INSTRUCTOR ONLY
+@router.get("/instructor/performance")
+def get_instructor_performance(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_role("instructor"))
+):
+    # Fetch attempts only for quizzes belonging to this instructor.
+    attempt_rows = (
+        db.query(Attempt, Quiz, Course, User)
+        .join(Quiz, Attempt.quiz_id == Quiz.id)
+        .join(Course, Quiz.course_id == Course.id)
+        .join(User, Attempt.student_id == User.id)
+        .filter(Course.instructor_id == current_user.id)
+        .order_by(Attempt.submitted_at.desc())
+        .all()
+    )
+
+    total_attempts = len(attempt_rows)
+
+    if total_attempts == 0:
+        return {
+            "total_attempts": 0,
+            "average_score": 0,
+            "highest_score": 0,
+            "lowest_score": 0,
+            "quiz_performance": [],
+            "student_performance": []
+        }
+
+    percentages = []
+
+    quiz_data = {}
+    student_data = {}
+
+    for attempt, quiz, course, student in attempt_rows:
+
+        # Calculate percentage for this attempt.
+        percentage = (
+            (attempt.score / attempt.total_questions) * 100
+            if attempt.total_questions > 0
+            else 0
+        )
+
+        percentages.append(percentage)
+
+        # Quiz-wise performance.
+        if quiz.id not in quiz_data:
+            quiz_data[quiz.id] = {
+                "quiz_id": quiz.id,
+                "quiz_title": quiz.title,
+                "course_title": course.title,
+                "total_attempts": 0,
+                "scores": []
+            }
+
+        quiz_data[quiz.id]["total_attempts"] += 1
+        quiz_data[quiz.id]["scores"].append(percentage)
+
+        # Student-wise performance.
+        if student.id not in student_data:
+            student_data[student.id] = {
+                "student_id": student.id,
+                "student_name": student.full_name,
+                "total_attempts": 0,
+                "scores": []
+            }
+
+        student_data[student.id]["total_attempts"] += 1
+        student_data[student.id]["scores"].append(percentage)
+
+    # Format quiz-wise results.
+    quiz_performance = []
+
+    for quiz in quiz_data.values():
+        scores = quiz["scores"]
+
+        quiz_performance.append({
+            "quiz_id": quiz["quiz_id"],
+            "quiz_title": quiz["quiz_title"],
+            "course_title": quiz["course_title"],
+            "total_attempts": quiz["total_attempts"],
+            "average_score": round(sum(scores) / len(scores), 2),
+            "highest_score": round(max(scores), 2),
+            "lowest_score": round(min(scores), 2)
+        })
+
+    # Format student-wise results.
+    student_performance = []
+
+    for student in student_data.values():
+        scores = student["scores"]
+
+        student_performance.append({
+            "student_id": student["student_id"],
+            "student_name": student["student_name"],
+            "total_attempts": student["total_attempts"],
+            "average_score": round(sum(scores) / len(scores), 2)
+        })
+
+    return {
+        "total_attempts": total_attempts,
+        "average_score": round(
+            sum(percentages) / len(percentages), 2
+        ),
+        "highest_score": round(max(percentages), 2),
+        "lowest_score": round(min(percentages), 2),
+        "quiz_performance": quiz_performance,
+        "student_performance": student_performance
+    }
+
 
 
 # ADD QUESTION - COURSE OWNER INSTRUCTOR ONLY

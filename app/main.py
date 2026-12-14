@@ -1,5 +1,5 @@
 from fastapi import FastAPI
-
+from fastapi.middleware.cors import CORSMiddleware
 from app.db.database import engine, Base
 
 # Models
@@ -12,7 +12,8 @@ from app.models.quiz import Quiz
 from app.models.question import Question
 from app.models.attempt import Attempt
 from app.models.attempt_answer import AttemptAnswer
-
+from app.models.assignment import Assignment
+from app.models.assignment_submission import AssignmentSubmission
 # Routers
 from app.routers import (
     health,
@@ -24,6 +25,17 @@ from app.routers import (
     progress,
     quizzes
 )
+from app.routers import (
+    health,
+    auth,
+    users,
+    courses,
+    lessons,
+    enrollments,
+    progress,
+    quizzes,
+    assignments
+)
 
 Base.metadata.create_all(bind=engine)
 
@@ -31,6 +43,13 @@ app = FastAPI(
     title="LearnSphere LMS",
     description="Learning Management System API",
     version="1.0.0"
+)
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["http://localhost:5173"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
 )
 
 app.include_router(health.router)
@@ -41,6 +60,7 @@ app.include_router(lessons.router)
 app.include_router(enrollments.router)
 app.include_router(progress.router)
 app.include_router(quizzes.router)
+app.include_router(assignments.router)
 
 
 @app.get("/")

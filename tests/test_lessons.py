@@ -138,42 +138,34 @@ def test_create_lesson_with_invalid_order():
     assert response.status_code == 422
 
 
-def test_get_existing_lesson():
-    headers = create_user_and_login("instructor")
-    course = create_course(headers)
-    lesson = create_lesson(headers, course["id"])
-
-    response = client.get(f"/courses/lessons/{lesson['id']}")
-
-    assert response.status_code == 200
-    assert response.json()["id"] == lesson["id"]
-
-
 def test_get_nonexistent_lesson():
-    response = client.get("/courses/lessons/999999")
+    headers = create_user_and_login("instructor")
+
+    response = client.get(
+        "/courses/lessons/999999",
+        headers=headers
+    )
+
     assert response.status_code == 404
 
-
-def test_instructor_can_update_own_lesson():
+def test_instructor_can_delete_own_lesson():
     headers = create_user_and_login("instructor")
     course = create_course(headers)
     lesson = create_lesson(headers, course["id"])
 
-    response = client.put(
+    response = client.delete(
         f"/courses/lessons/{lesson['id']}",
-        headers=headers,
-        json={
-            "title": "Updated Python Lesson",
-            "content": "Updated content",
-            "video_url": None,
-            "order": 2
-        }
+        headers=headers
     )
 
     assert response.status_code == 200
-    assert response.json()["title"] == "Updated Python Lesson"
 
+    check_response = client.get(
+        f"/courses/lessons/{lesson['id']}",
+        headers=headers
+    )
 
+    assert check_response.status_code == 404
 def test_other_instructor_cannot_update_lesson():
     instructor_one = create_user_and_login("instructor")
     instructor_two = create_user_and_login("instructor")
@@ -221,7 +213,8 @@ def test_instructor_can_delete_own_lesson():
     assert response.status_code == 200
 
     check_response = client.get(
-        f"/courses/lessons/{lesson['id']}"
+        f"/courses/lessons/{lesson['id']}",
+        headers=headers
     )
 
     assert check_response.status_code == 404

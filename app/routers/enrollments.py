@@ -1,6 +1,6 @@
 
 from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, joinedload
 
 from app.db.database import get_db
 from app.core.dependencies import require_role
@@ -23,8 +23,6 @@ def enroll_in_course(
     db: Session = Depends(get_db),
     current_user: User = Depends(require_role("student"))
 ):
-
-    # Check whether the course exists
     course = db.query(Course).filter(
         Course.id == enrollment_data.course_id
     ).first()
@@ -35,7 +33,6 @@ def enroll_in_course(
             detail="Course not found"
         )
 
-    # Check for duplicate enrollment
     existing_enrollment = db.query(Enrollment).filter(
         Enrollment.student_id == current_user.id,
         Enrollment.course_id == enrollment_data.course_id
@@ -47,7 +44,6 @@ def enroll_in_course(
             detail="You are already enrolled in this course"
         )
 
-    # Create enrollment
     new_enrollment = Enrollment(
         student_id=current_user.id,
         course_id=enrollment_data.course_id
@@ -66,12 +62,44 @@ def get_my_enrollments(
     db: Session = Depends(get_db),
     current_user: User = Depends(require_role("student"))
 ):
-
-    enrollments = db.query(Enrollment).filter(
-        Enrollment.student_id == current_user.id
-    ).all()
+    enrollments = (
+        db.query(Enrollment)
+        .options(joinedload(Enrollment.course))
+        .filter(Enrollment.student_id == current_user.id)
+        .all()
+    )
 
     return enrollments
+
+
+# GET STUDENTS ENROLLED IN INSTRUCTOR'S COURSES - Instructor only
+@router.get("/instructor/students")
+def get_instructor_students(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_role("instructor"))
+):
+    enrollments = (
+        db.query(Enrollment, User, Course)
+        .join(User, Enrollment.student_id == User.id)
+        .join(Course, Enrollment.course_id == Course.id)
+        .filter(Course.instructor_id == current_user.id)
+        .all()
+    )
+
+    students = []
+
+    for enrollment, student, course in enrollments:
+        students.append({
+            "enrollment_id": enrollment.id,
+            "student_id": student.id,
+            "student_name": student.full_name,
+            "student_email": student.email,
+            "course_id": course.id,
+            "course_title": course.title
+        })
+
+    return students
+
 
 
 # GET SINGLE ENROLLMENT - Student only
@@ -81,11 +109,15 @@ def get_enrollment(
     db: Session = Depends(get_db),
     current_user: User = Depends(require_role("student"))
 ):
-
-    enrollment = db.query(Enrollment).filter(
-        Enrollment.id == enrollment_id,
-        Enrollment.student_id == current_user.id
-    ).first()
+    enrollment = (
+        db.query(Enrollment)
+        .options(joinedload(Enrollment.course))
+        .filter(
+            Enrollment.id == enrollment_id,
+            Enrollment.student_id == current_user.id
+        )
+        .first()
+    )
 
     if enrollment is None:
         raise HTTPException(
@@ -103,7 +135,6 @@ def cancel_enrollment(
     db: Session = Depends(get_db),
     current_user: User = Depends(require_role("student"))
 ):
-
     enrollment = db.query(Enrollment).filter(
         Enrollment.id == enrollment_id,
         Enrollment.student_id == current_user.id
