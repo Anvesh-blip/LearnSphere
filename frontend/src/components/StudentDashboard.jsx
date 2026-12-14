@@ -2,6 +2,7 @@
 import { useEffect, useState } from 'react'
 import './StudentDashboard.css'
 import StudentQuizzes from './StudentQuizzes'
+import StudentAssignments from './StudentAssignments'
 
 const API_URL = 'http://127.0.0.1:8000'
 
@@ -474,6 +475,10 @@ function StudentDashboard({ user, onLogout }) {
           <a href="#quizzes-section" className="nav-link">
             <span>▣</span> Quizzes
           </a>
+
+          <a href="#assignments-section" className="nav-link">
+            <span>📋</span> Assignments
+          </a>
         </nav>
 
         <div className="sidebar-bottom">
@@ -570,6 +575,17 @@ function StudentDashboard({ user, onLogout }) {
               <h3>Quizzes</h3>
               <p>Practice your knowledge and test your skills.</p>
               <span className="card-action">View quizzes →</span>
+            </a>
+
+            {/* ASSIGNMENTS DASHBOARD CARD */}
+            <a href="#assignments-section" className="dashboard-card">
+              <div className="card-top">
+                <div className="card-icon purple">📋</div>
+                <span className="card-arrow">↗</span>
+              </div>
+              <h3>Assignments</h3>
+              <p>View assignments, submit your work and check your results.</p>
+              <span className="card-action">View assignments →</span>
             </a>
           </section>
 
@@ -1077,6 +1093,9 @@ function StudentDashboard({ user, onLogout }) {
           <section id="quizzes-section" style={{ marginTop: '38px' }}>
             <StudentQuizzes user={user} />
           </section>
+
+          {/* ASSIGNMENTS */}
+          <StudentAssignments courses={courses} />
 
           {/* BOTTOM SECTION */}
           <section className="bottom-grid" style={{ marginTop: '38px' }}>

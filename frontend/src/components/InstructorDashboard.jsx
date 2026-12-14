@@ -14,6 +14,22 @@ function InstructorDashboard({ user, onLogout }) {
   const [error, setError] = useState('')
   const [successMessage, setSuccessMessage] = useState('')
 
+  // ASSIGNMENT MANAGEMENT STATE
+  const [assignmentCourseId, setAssignmentCourseId] = useState('')
+  const [assignments, setAssignments] = useState([])
+  const [selectedAssignmentId, setSelectedAssignmentId] = useState('')
+  const [assignmentSubmissions, setAssignmentSubmissions] = useState([])
+  const [assignmentLoading, setAssignmentLoading] = useState(false)
+  const [submissionsLoading, setSubmissionsLoading] = useState(false)
+  const [assignmentError, setAssignmentError] = useState('')
+  const [assignmentSuccess, setAssignmentSuccess] = useState('')
+  const [reviewingSubmissionId, setReviewingSubmissionId] = useState(null)
+  const [activeReviewSubmissionId, setActiveReviewSubmissionId] = useState(null)
+  const [reviewForm, setReviewForm] = useState({
+    marks_obtained: '',
+    feedback: '',
+  })
+
   // COURSE MANAGEMENT STATE
   const [showCourseModal, setShowCourseModal] = useState(false)
   const [saving, setSaving] = useState(false)
@@ -47,7 +63,6 @@ function InstructorDashboard({ user, onLogout }) {
   const [quizSaving, setQuizSaving] = useState(false)
   const [quizFormError, setQuizFormError] = useState('')
   const [publishingQuizId, setPublishingQuizId] = useState(null)
-
   const [quizForm, setQuizForm] = useState({
     title: '',
     description: '',
@@ -84,6 +99,7 @@ function InstructorDashboard({ user, onLogout }) {
     { name: 'My Courses', icon: '▤' },
     { name: 'Lessons', icon: '▣' },
     { name: 'Quizzes', icon: '✎' },
+    { name: 'Assignments', icon: '📋' },
     { name: 'Students', icon: '♙' },
     { name: 'Performance', icon: '▥' },
   ]
@@ -144,6 +160,17 @@ function InstructorDashboard({ user, onLogout }) {
       setStats(statsData)
       setCourses(coursesData)
       setQuizzes(quizzesData)
+
+      if (coursesData.length > 0) {
+        setAssignmentCourseId((previous) =>
+          previous || String(coursesData[0].id)
+        )
+      } else {
+        setAssignmentCourseId('')
+        setAssignments([])
+        setSelectedAssignmentId('')
+        setAssignmentSubmissions([])
+      }
     } catch (err) {
       console.error('Dashboard error:', err)
       setError(err.message || 'Something went wrong.')
@@ -151,6 +178,244 @@ function InstructorDashboard({ user, onLogout }) {
       setLoading(false)
     }
   }, [])
+
+  // FETCH ASSIGNMENTS FOR SELECTED COURSE
+  const fetchAssignments = useCallback(async () => {
+    if (!assignmentCourseId) {
+      setAssignments([])
+      setSelectedAssignmentId('')
+      setAssignmentSubmissions([])
+      return
+    }
+
+    const token = getToken()
+
+    if (!token) {
+      setAssignmentError('Your session has expired. Please sign in again.')
+      return
+    }
+
+    setAssignmentLoading(true)
+    setAssignmentError('')
+    setAssignmentSuccess('')
+
+    try {
+      const response = await fetch(
+        `${API_URL}/courses/${assignmentCourseId}/assignments`,
+        {
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+        }
+      )
+
+      const data = await response.json()
+
+      if (!response.ok) {
+        throw new Error(
+          getErrorMessage(data, 'Unable to load assignments.')
+        )
+      }
+
+      setAssignments(data)
+      setSelectedAssignmentId('')
+      setAssignmentSubmissions([])
+    } catch (err) {
+      console.error('Assignment loading error:', err)
+      setAssignmentError(err.message || 'Something went wrong.')
+      setAssignments([])
+    } finally {
+      setAssignmentLoading(false)
+    }
+  }, [assignmentCourseId])
+
+  // FETCH SUBMISSIONS FOR AN ASSIGNMENT
+  const fetchAssignmentSubmissions = async (assignmentId) => {
+    if (!assignmentId) {
+      setAssignmentSubmissions([])
+      return
+    }
+
+    const token = getToken()
+
+    if (!token) {
+      setAssignmentError('Your session has expired. Please sign in again.')
+      return
+    }
+
+    setSubmissionsLoading(true)
+    setAssignmentError('')
+
+    try {
+      const response = await fetch(
+        `${API_URL}/courses/assignments/${assignmentId}/submissions`,
+        {
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+        }
+      )
+
+      const data = await response.json()
+
+      if (!response.ok) {
+        throw new Error(
+          getErrorMessage(data, 'Unable to load submissions.')
+        )
+      }
+
+      setAssignmentSubmissions(data)
+    } catch (err) {
+      console.error('Submission loading error:', err)
+      setAssignmentError(err.message || 'Unable to load submissions.')
+      setAssignmentSubmissions([])
+    } finally {
+      setSubmissionsLoading(false)
+    }
+  }
+
+  // DOWNLOAD STUDENT SUBMISSION
+  const handleDownloadSubmission = async (submission) => {
+    setAssignmentError('')
+
+    try {
+      const token = getToken()
+
+      if (!token) {
+        throw new Error('Your session has expired. Please sign in again.')
+      }
+
+      const response = await fetch(
+        `${API_URL}/courses/assignments/submissions/${submission.id}/download`,
+        {
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+        }
+      )
+
+      if (!response.ok) {
+        let data = {}
+
+        try {
+          data = await response.json()
+        } catch {
+          // The server did not return a JSON error body.
+        }
+
+        throw new Error(
+          getErrorMessage(data, 'Unable to download submission.')
+        )
+      }
+
+      const blob = await response.blob()
+      const url = window.URL.createObjectURL(blob)
+      const link = document.createElement('a')
+
+      link.href = url
+      link.download = submission.file_name || 'submission'
+      document.body.appendChild(link)
+      link.click()
+      link.remove()
+
+      window.URL.revokeObjectURL(url)
+    } catch (err) {
+      console.error('Download error:', err)
+      setAssignmentError(err.message || 'Unable to download submission.')
+    }
+  }
+
+  // LOAD EXISTING REVIEW VALUES INTO THE FORM
+  const prepareReviewForm = (submission) => {
+    if (activeReviewSubmissionId === submission.id) return
+
+    setActiveReviewSubmissionId(submission.id)
+    setReviewForm({
+      marks_obtained: submission.marks_obtained ?? '',
+      feedback: submission.feedback || '',
+    })
+  }
+
+  // REVIEW STUDENT SUBMISSION
+  const handleReviewSubmission = async (e, submission) => {
+    e.preventDefault()
+
+    const marks = Number(reviewForm.marks_obtained)
+
+    if (
+      reviewForm.marks_obtained === '' ||
+      !Number.isFinite(marks) ||
+      marks < 0
+    ) {
+      setAssignmentError('Please enter valid marks.')
+      return
+    }
+
+    const selectedAssignment = assignments.find(
+      (assignment) =>
+        String(assignment.id) === String(selectedAssignmentId)
+    )
+
+    if (
+      selectedAssignment &&
+      marks > Number(selectedAssignment.max_marks)
+    ) {
+      setAssignmentError(
+        `Marks cannot exceed ${selectedAssignment.max_marks}.`
+      )
+      return
+    }
+
+    const token = getToken()
+
+    if (!token) {
+      setAssignmentError('Your session has expired. Please sign in again.')
+      return
+    }
+
+    setReviewingSubmissionId(submission.id)
+    setAssignmentError('')
+    setAssignmentSuccess('')
+
+    try {
+      const response = await fetch(
+        `${API_URL}/courses/assignments/submissions/${submission.id}/review`,
+        {
+          method: 'PUT',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({
+            marks_obtained: marks,
+            feedback: reviewForm.feedback.trim() || null,
+          }),
+        }
+      )
+
+      const data = await response.json()
+
+      if (!response.ok) {
+        throw new Error(
+          getErrorMessage(data, 'Unable to review submission.')
+        )
+      }
+
+      setAssignmentSuccess('Submission reviewed successfully!')
+      setActiveReviewSubmissionId(null)
+      setReviewForm({
+        marks_obtained: '',
+        feedback: '',
+      })
+
+      await fetchAssignmentSubmissions(selectedAssignmentId)
+    } catch (err) {
+      console.error('Submission review error:', err)
+      setAssignmentError(err.message || 'Unable to review submission.')
+    } finally {
+      setReviewingSubmissionId(null)
+    }
+  }
 
   // LOAD DASHBOARD ON COMPONENT MOUNT
   useEffect(() => {
@@ -161,6 +426,16 @@ function InstructorDashboard({ user, onLogout }) {
     return () => clearTimeout(timer)
   }, [fetchDashboardData])
 
+  // LOAD ASSIGNMENTS WHEN SELECTED COURSE CHANGES
+  useEffect(() => {
+    if (!assignmentCourseId) return undefined
+
+    const timer = setTimeout(() => {
+      void fetchAssignments()
+    }, 0)
+
+    return () => clearTimeout(timer)
+  }, [assignmentCourseId, fetchAssignments])
   // CREATE COURSE
   const openCreateCourse = () => {
     setSelectedCourse(null)
@@ -486,7 +761,6 @@ function InstructorDashboard({ user, onLogout }) {
   // FETCH STUDENTS ENROLLED IN INSTRUCTOR'S COURSES
   const fetchInstructorStudents = async () => {
     const token = getToken()
-
     setStudentLoading(true)
     setStudentError('')
 
@@ -525,7 +799,6 @@ function InstructorDashboard({ user, onLogout }) {
   // FETCH INSTRUCTOR PERFORMANCE ANALYTICS
   const fetchInstructorPerformance = async () => {
     const token = getToken()
-
     setPerformanceLoading(true)
     setPerformanceError('')
 
@@ -764,6 +1037,8 @@ function InstructorDashboard({ user, onLogout }) {
     setQuizError('')
     setStudentError('')
     setPerformanceError('')
+    setAssignmentError('')
+    setAssignmentSuccess('')
 
     if (section === 'Quizzes') {
       fetchInstructorQuizzes()
@@ -775,6 +1050,10 @@ function InstructorDashboard({ user, onLogout }) {
 
     if (section === 'Performance') {
       fetchInstructorPerformance()
+    }
+
+    if (section === 'Assignments' && assignmentCourseId) {
+      void fetchAssignments()
     }
   }
 
@@ -995,7 +1274,7 @@ function InstructorDashboard({ user, onLogout }) {
                     setLessonError('')
                     setSuccessMessage('')
 
-                    if (courseId) fetchLessons(courseId)
+                    if (courseId) void fetchLessons(courseId)
                   }}
                 >
                   <option value="">Choose a course</option>
@@ -1118,10 +1397,7 @@ function InstructorDashboard({ user, onLogout }) {
                     )
 
                     return (
-                      <div
-                        className="instructor-course-card"
-                        key={quiz.id}
-                      >
+                      <div className="instructor-course-card" key={quiz.id}>
                         <h3>{quiz.title}</h3>
                         <p>
                           {quiz.description || 'No description provided.'}
@@ -1177,12 +1453,366 @@ function InstructorDashboard({ user, onLogout }) {
             </section>
           )}
 
+          {/* ASSIGNMENTS */}
+          {!loading && !error && activeSection === 'Assignments' && (
+            <section className="instructor-assignments">
+              <div className="instructor-course-header">
+                <div>
+                  <h2>Assignment Management</h2>
+                  <p>
+                    View assignments, download student submissions,
+                    and provide marks and feedback.
+                  </p>
+                </div>
+
+                <button
+                  className="instructor-create-btn"
+                  onClick={() => void fetchAssignments()}
+                  disabled={assignmentLoading || !assignmentCourseId}
+                >
+                  {assignmentLoading ? 'Refreshing...' : 'Refresh'}
+                </button>
+              </div>
+
+              <div className="instructor-form-group">
+                <label htmlFor="assignment-course">Select Course</label>
+                <select
+                  id="assignment-course"
+                  value={assignmentCourseId}
+                  onChange={(e) => {
+                    setAssignmentCourseId(e.target.value)
+                    setAssignments([])
+                    setSelectedAssignmentId('')
+                    setAssignmentSubmissions([])
+                    setAssignmentError('')
+                    setAssignmentSuccess('')
+                  }}
+                >
+                  <option value="">Choose a course</option>
+                  {courses.map((course) => (
+                    <option key={course.id} value={course.id}>
+                      {course.title}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {courses.length === 0 && (
+                <div className="instructor-empty-state">
+                  <h3>No courses available</h3>
+                  <p>Create a course before managing assignments.</p>
+                </div>
+              )}
+
+              {assignmentCourseId && (
+                <div className="instructor-form-group">
+                  <label htmlFor="assignment-select">
+                    Select Assignment
+                  </label>
+                  <select
+                    id="assignment-select"
+                    value={selectedAssignmentId}
+                    onChange={(e) => {
+                      const assignmentId = e.target.value
+
+                      setSelectedAssignmentId(assignmentId)
+                      setAssignmentSubmissions([])
+                      setAssignmentError('')
+                      setAssignmentSuccess('')
+                      setActiveReviewSubmissionId(null)
+
+                      if (assignmentId) {
+                        void fetchAssignmentSubmissions(assignmentId)
+                      }
+                    }}
+                  >
+                    <option value="">Choose an assignment</option>
+                    {assignments.map((assignment) => (
+                      <option key={assignment.id} value={assignment.id}>
+                        {assignment.title}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+
+              {assignmentLoading && (
+                <p className="instructor-loading">
+                  Loading assignments...
+                </p>
+              )}
+
+              {assignmentError && (
+                <div className="instructor-error">
+                  {assignmentError}
+                </div>
+              )}
+
+              {assignmentSuccess && (
+                <div className="instructor-success-message">
+                  {assignmentSuccess}
+                </div>
+              )}
+
+              {!assignmentLoading &&
+                assignmentCourseId &&
+                !assignmentError &&
+                assignments.length === 0 && (
+                  <div className="instructor-empty-state">
+                    <h3>No assignments found</h3>
+                    <p>There are no assignments for this course yet.</p>
+                  </div>
+                )}
+
+              {/* SELECTED ASSIGNMENT DETAILS */}
+              {selectedAssignmentId &&
+                assignments
+                  .filter(
+                    (assignment) =>
+                      String(assignment.id) ===
+                      String(selectedAssignmentId)
+                  )
+                  .map((assignment) => (
+                    <div
+                      className="instructor-course-card"
+                      key={assignment.id}
+                    >
+                      <h3>{assignment.title}</h3>
+                      <p>
+                        {assignment.description ||
+                          'No description provided.'}
+                      </p>
+                      <p>
+                        <strong>Maximum Marks:</strong>{' '}
+                        {assignment.max_marks}
+                      </p>
+                      <p>
+                        <strong>Due Date:</strong>{' '}
+                        {assignment.due_date
+                          ? new Date(
+                              assignment.due_date
+                            ).toLocaleString()
+                          : 'Not specified'}
+                      </p>
+                    </div>
+                  ))}
+
+              {/* STUDENT SUBMISSIONS */}
+              {selectedAssignmentId && (
+                <>
+                  <div className="instructor-course-header">
+                    <h2>
+                      Student Submissions ({assignmentSubmissions.length})
+                    </h2>
+                    <button
+                      className="instructor-create-btn"
+                      onClick={() =>
+                        void fetchAssignmentSubmissions(selectedAssignmentId)
+                      }
+                      disabled={submissionsLoading}
+                    >
+                      {submissionsLoading ? 'Refreshing...' : 'Refresh'}
+                    </button>
+                  </div>
+
+                  {submissionsLoading && (
+                    <p className="instructor-loading">
+                      Loading student submissions...
+                    </p>
+                  )}
+
+                  {!submissionsLoading &&
+                    !assignmentError &&
+                    assignmentSubmissions.length === 0 && (
+                      <div className="instructor-empty-state">
+                        <h3>No submissions yet</h3>
+                        <p>
+                          Student submissions will appear here when students
+                          upload their work.
+                        </p>
+                      </div>
+                    )}
+
+                  {!submissionsLoading &&
+                    assignmentSubmissions.length > 0 && (
+                      <div className="instructor-courses-grid">
+                        {assignmentSubmissions.map((submission) => (
+                          <div
+                            className="instructor-course-card"
+                            key={submission.id}
+                          >
+                            <div className="instructor-lesson-card-heading">
+                              <span className="instructor-lesson-number">
+                                Submission #{submission.id}
+                              </span>
+                            </div>
+
+                            <h3>
+                              {submission.student_name ||
+                                `Student #${submission.student_id}`}
+                            </h3>
+
+                            <p>
+                              <strong>Email:</strong>{' '}
+                              {submission.student_email || 'Not available'}
+                            </p>
+
+                            <p>
+                              <strong>File:</strong>{' '}
+                              {submission.file_name || 'Submission file'}
+                            </p>
+
+                            <p>
+                              <strong>Submitted:</strong>{' '}
+                              {submission.submitted_at
+                                ? new Date(
+                                    submission.submitted_at
+                                  ).toLocaleString()
+                                : 'Not available'}
+                            </p>
+
+                            <p>
+                              <strong>Status:</strong>{' '}
+                              {submission.reviewed_at
+                                ? 'Reviewed'
+                                : 'Pending Review'}
+                            </p>
+
+                            {submission.marks_obtained !== null &&
+                              submission.marks_obtained !== undefined && (
+                                <p>
+                                  <strong>Marks:</strong>{' '}
+                                  {submission.marks_obtained} /{' '}
+                                  {
+                                    assignments.find(
+                                      (assignment) =>
+                                        String(assignment.id) ===
+                                        String(selectedAssignmentId)
+                                    )?.max_marks
+                                  }
+                                </p>
+                              )}
+
+                            {submission.feedback && (
+                              <p>
+                                <strong>Feedback:</strong>{' '}
+                                {submission.feedback}
+                              </p>
+                            )}
+
+                            <button
+                              type="button"
+                              className="instructor-create-btn"
+                              onClick={() =>
+                                void handleDownloadSubmission(submission)
+                              }
+                            >
+                              Download Submission
+                            </button>
+
+                            <form
+                              className="instructor-course-form"
+                              onSubmit={(e) =>
+                                handleReviewSubmission(e, submission)
+                              }
+                            >
+                              <h3>Review Submission</h3>
+
+                              <div className="instructor-form-group">
+                                <label htmlFor={`marks-${submission.id}`}>
+                                  Marks Obtained
+                                </label>
+                                <input
+                                  id={`marks-${submission.id}`}
+                                  type="number"
+                                  min="0"
+                                  max={
+                                    assignments.find(
+                                      (assignment) =>
+                                        String(assignment.id) ===
+                                        String(selectedAssignmentId)
+                                    )?.max_marks
+                                  }
+                                  step="0.01"
+                                  required
+                                  value={
+                                    activeReviewSubmissionId === submission.id
+                                      ? reviewForm.marks_obtained
+                                      : submission.marks_obtained ?? ''
+                                  }
+                                  onFocus={() =>
+                                    prepareReviewForm(submission)
+                                  }
+                                  onChange={(e) => {
+                                    if (
+                                      activeReviewSubmissionId !== submission.id
+                                    ) {
+                                      prepareReviewForm(submission)
+                                    }
+
+                                    setReviewForm((previous) => ({
+                                      ...previous,
+                                      marks_obtained: e.target.value,
+                                    }))
+                                  }}
+                                />
+                              </div>
+
+                              <div className="instructor-form-group">
+                                <label htmlFor={`feedback-${submission.id}`}>
+                                  Feedback
+                                </label>
+                                <textarea
+                                  id={`feedback-${submission.id}`}
+                                  rows="3"
+                                  placeholder="Enter feedback for the student"
+                                  value={
+                                    activeReviewSubmissionId === submission.id
+                                      ? reviewForm.feedback
+                                      : submission.feedback || ''
+                                  }
+                                  onFocus={() =>
+                                    prepareReviewForm(submission)
+                                  }
+                                  onChange={(e) => {
+                                    if (
+                                      activeReviewSubmissionId !== submission.id
+                                    ) {
+                                      prepareReviewForm(submission)
+                                    }
+
+                                    setReviewForm((previous) => ({
+                                      ...previous,
+                                      feedback: e.target.value,
+                                    }))
+                                  }}
+                                />
+                              </div>
+
+                              <button
+                                type="submit"
+                                className="instructor-save-btn"
+                                disabled={reviewingSubmissionId !== null}
+                              >
+                                {reviewingSubmissionId === submission.id
+                                  ? 'Saving Review...'
+                                  : 'Save Review'}
+                              </button>
+                            </form>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                </>
+              )}
+            </section>
+          )}
+
           {/* STUDENTS SECTION */}
           {!loading && !error && activeSection === 'Students' && (
             <section className="instructor-students">
               <div className="instructor-course-header">
                 <h2>Enrolled Students ({students.length})</h2>
-
                 <button
                   className="instructor-create-btn"
                   onClick={fetchInstructorStudents}
@@ -1193,54 +1823,41 @@ function InstructorDashboard({ user, onLogout }) {
               </div>
 
               {studentLoading && (
-                <p className="instructor-loading">
-                  Loading students...
-                </p>
+                <p className="instructor-loading">Loading students...</p>
               )}
 
               {studentError && (
                 <div className="instructor-error">
                   {studentError}
-                  <button onClick={fetchInstructorStudents}>
-                    Retry
-                  </button>
+                  <button onClick={fetchInstructorStudents}>Retry</button>
                 </div>
               )}
 
-              {!studentLoading &&
-                !studentError &&
-                students.length > 0 && (
-                  <div className="instructor-courses-grid">
-                    {students.map((student) => (
-                      <div
-                        className="instructor-course-card"
-                        key={student.enrollment_id}
-                      >
-                        <div className="instructor-lesson-card-heading">
-                          <span className="instructor-lesson-number">
-                            Student #{student.student_id}
-                          </span>
-                        </div>
-
-                        <h3>{student.student_name}</h3>
-
-                        <p>
-                          <strong>Email:</strong>{' '}
-                          {student.student_email}
-                        </p>
-
-                        <p>
-                          <strong>Course:</strong>{' '}
-                          {student.course_title}
-                        </p>
-
-                        <span>
-                          Enrollment #{student.enrollment_id}
+              {!studentLoading && !studentError && students.length > 0 && (
+                <div className="instructor-courses-grid">
+                  {students.map((student) => (
+                    <div
+                      className="instructor-course-card"
+                      key={student.enrollment_id}
+                    >
+                      <div className="instructor-lesson-card-heading">
+                        <span className="instructor-lesson-number">
+                          Student #{student.student_id}
                         </span>
                       </div>
-                    ))}
-                  </div>
-                )}
+
+                      <h3>{student.student_name}</h3>
+                      <p>
+                        <strong>Email:</strong> {student.student_email}
+                      </p>
+                      <p>
+                        <strong>Course:</strong> {student.course_title}
+                      </p>
+                      <span>Enrollment #{student.enrollment_id}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
 
               {!studentLoading &&
                 !studentError &&
@@ -1286,9 +1903,7 @@ function InstructorDashboard({ user, onLogout }) {
               {performanceError && (
                 <div className="instructor-error">
                   {performanceError}
-                  <button onClick={fetchInstructorPerformance}>
-                    Retry
-                  </button>
+                  <button onClick={fetchInstructorPerformance}>Retry</button>
                 </div>
               )}
 
@@ -1305,17 +1920,14 @@ function InstructorDashboard({ user, onLogout }) {
                         <span>Total Quiz Attempts</span>
                         <h2>{performance.total_attempts}</h2>
                       </div>
-
                       <div className="instructor-stat-card">
                         <span>Average Score</span>
                         <h2>{performance.average_score}%</h2>
                       </div>
-
                       <div className="instructor-stat-card">
                         <span>Highest Score</span>
                         <h2>{performance.highest_score}%</h2>
                       </div>
-
                       <div className="instructor-stat-card">
                         <span>Lowest Score</span>
                         <h2>{performance.lowest_score}%</h2>
@@ -1334,26 +1946,21 @@ function InstructorDashboard({ user, onLogout }) {
                             key={quiz.quiz_id}
                           >
                             <h3>{quiz.quiz_title}</h3>
-
                             <p>
                               <strong>Course:</strong> {quiz.course_title}
                             </p>
-
                             <p>
                               <strong>Total Attempts:</strong>{' '}
                               {quiz.total_attempts}
                             </p>
-
                             <p>
                               <strong>Average Score:</strong>{' '}
                               {quiz.average_score}%
                             </p>
-
                             <p>
                               <strong>Highest Score:</strong>{' '}
                               {quiz.highest_score}%
                             </p>
-
                             <p>
                               <strong>Lowest Score:</strong>{' '}
                               {quiz.lowest_score}%
@@ -1364,9 +1971,7 @@ function InstructorDashboard({ user, onLogout }) {
                     ) : (
                       <div className="instructor-empty-state">
                         <h3>No quiz performance available</h3>
-                        <p>
-                          Student quiz attempts will appear here.
-                        </p>
+                        <p>Student quiz attempts will appear here.</p>
                       </div>
                     )}
 
@@ -1386,14 +1991,11 @@ function InstructorDashboard({ user, onLogout }) {
                                 Student #{student.student_id}
                               </span>
                             </div>
-
                             <h3>{student.student_name}</h3>
-
                             <p>
                               <strong>Total Attempts:</strong>{' '}
                               {student.total_attempts}
                             </p>
-
                             <p>
                               <strong>Average Score:</strong>{' '}
                               {student.average_score}%
