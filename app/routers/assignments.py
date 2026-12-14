@@ -28,7 +28,8 @@ from app.schemas.assignment import (
     AssignmentResponse
 )
 from app.schemas.assignment_submission import (
-    AssignmentSubmissionResponse
+    AssignmentSubmissionResponse,
+    InstructorAssignmentSubmissionResponse
 )
 
 
@@ -404,3 +405,68 @@ def download_assignment_submission(
         filename=submission.file_name,
         media_type="application/octet-stream"
     )
+
+
+# GET ASSIGNMENT SUBMISSIONS - INSTRUCTOR
+@router.get(
+    "/assignments/{assignment_id}/submissions",
+    response_model=list[InstructorAssignmentSubmissionResponse]
+)
+def get_assignment_submissions(
+    assignment_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_role("instructor"))
+):
+    assignment = db.query(Assignment).filter(
+        Assignment.id == assignment_id
+    ).first()
+
+    if assignment is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Assignment not found"
+        )
+
+    course = db.query(Course).filter(
+        Course.id == assignment.course_id
+    ).first()
+
+    if course is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Course not found"
+        )
+
+    if course.instructor_id != current_user.id:
+        raise HTTPException(
+            status_code=403,
+            detail="You can only view submissions for your own courses"
+        )
+
+    results = db.query(
+        AssignmentSubmission,
+        User
+    ).join(
+        User,
+        AssignmentSubmission.student_id == User.id
+    ).filter(
+        AssignmentSubmission.assignment_id == assignment_id
+    ).order_by(
+        AssignmentSubmission.submitted_at.desc()
+    ).all()
+
+    return [
+        {
+            "id": submission.id,
+            "assignment_id": submission.assignment_id,
+            "student_id": submission.student_id,
+            "student_name": student.full_name,
+            "student_email": student.email,
+            "file_name": submission.file_name,
+            "submitted_at": submission.submitted_at,
+            "marks_obtained": submission.marks_obtained,
+            "feedback": submission.feedback,
+            "reviewed_at": submission.reviewed_at
+        }
+        for submission, student in results
+    ]
