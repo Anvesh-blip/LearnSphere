@@ -123,6 +123,14 @@ def setup_quiz(published=True):
     student, student_id = create_user_and_login("student")
 
     course = create_course(instructor)
+
+    # Publish the course so its quizzes can be accessed publicly.
+    publish_response = client.post(
+        f"/courses/{course['id']}/publish",
+        headers=instructor
+    )
+    assert publish_response.status_code == 200
+
     quiz = create_quiz(instructor, course["id"], published)
     question = create_question(instructor, quiz["id"])
 
@@ -134,7 +142,6 @@ def setup_quiz(published=True):
         quiz,
         question
     )
-
 
 # ---------------- QUIZ CREATION TESTS ----------------
 
@@ -265,6 +272,13 @@ def test_public_quiz_list_only_contains_published_quizzes():
     instructor, instructor_id = create_user_and_login("instructor")
     course = create_course(instructor)
 
+    # Publish the course first
+    publish_response = client.post(
+        f"/courses/{course['id']}/publish",
+        headers=instructor
+    )
+    assert publish_response.status_code == 200
+
     published_quiz = create_quiz(instructor, course["id"], True)
     unpublished_quiz = create_quiz(instructor, course["id"], False)
 
@@ -276,6 +290,31 @@ def test_public_quiz_list_only_contains_published_quizzes():
 
     assert published_quiz["id"] in quiz_ids
     assert unpublished_quiz["id"] not in quiz_ids
+def test_published_quiz_under_unpublished_course_is_not_public():
+    instructor, instructor_id = create_user_and_login("instructor")
+
+    # Create a course but do NOT publish it.
+    course = create_course(instructor)
+
+    # Publish the quiz while its course remains unpublished.
+    quiz = create_quiz(instructor, course["id"], True)
+    create_question(instructor, quiz["id"])
+
+    # The quiz must not appear in the public quiz list.
+    list_response = client.get("/quizzes/")
+    assert list_response.status_code == 200
+    quiz_ids = [item["id"] for item in list_response.json()]
+    assert quiz["id"] not in quiz_ids
+
+    # Quiz details must not be publicly accessible.
+    detail_response = client.get(f"/quizzes/{quiz['id']}")
+    assert detail_response.status_code == 404
+
+    # Quiz questions must not be publicly accessible.
+    questions_response = client.get(
+        f"/quizzes/{quiz['id']}/questions"
+    )
+    assert questions_response.status_code == 404
 
 
 # ---------------- QUIZ SUBMISSION TESTS ----------------

@@ -4,6 +4,7 @@ from sqlalchemy.orm import Session
 
 from app.db.database import get_db
 from app.core.dependencies import require_role
+
 from app.models.quiz import Quiz
 from app.models.user import User
 from app.models.course import Course
@@ -24,14 +25,16 @@ from app.schemas.attempt import (
 router = APIRouter(prefix="/quizzes", tags=["Quizzes"])
 
 
+# ============================================================
 # CREATE QUIZ - INSTRUCTORS ONLY
+# ============================================================
+
 @router.post("/", response_model=QuizResponse, status_code=201)
 def create_quiz(
     quiz_data: QuizCreate,
     db: Session = Depends(get_db),
     current_user: User = Depends(require_role("instructor"))
 ):
-
     course = db.query(Course).filter(
         Course.id == quiz_data.course_id
     ).first()
@@ -61,8 +64,15 @@ def create_quiz(
 
     return new_quiz
 
-# GET ALL QUIZZES CREATED FOR INSTRUCTOR'S COURSES
-@router.get("/instructor/my-quizzes", response_model=list[QuizResponse])
+
+# ============================================================
+# GET INSTRUCTOR'S QUIZZES
+# ============================================================
+
+@router.get(
+    "/instructor/my-quizzes",
+    response_model=list[QuizResponse]
+)
 def get_instructor_quizzes(
     db: Session = Depends(get_db),
     current_user: User = Depends(require_role("instructor"))
@@ -76,14 +86,17 @@ def get_instructor_quizzes(
 
     return quizzes
 
+
+# ============================================================
 # PUBLISH QUIZ - COURSE OWNER INSTRUCTOR ONLY
+# ============================================================
+
 @router.patch("/{quiz_id}/publish", response_model=QuizResponse)
 def publish_quiz(
     quiz_id: int,
     db: Session = Depends(get_db),
     current_user: User = Depends(require_role("instructor"))
 ):
-    # Find quiz
     quiz = db.query(Quiz).filter(
         Quiz.id == quiz_id
     ).first()
@@ -94,7 +107,6 @@ def publish_quiz(
             detail="Quiz not found"
         )
 
-    # Find associated course
     course = db.query(Course).filter(
         Course.id == quiz.course_id
     ).first()
@@ -105,14 +117,12 @@ def publish_quiz(
             detail="Course not found"
         )
 
-    # Check course ownership
     if course.instructor_id != current_user.id:
         raise HTTPException(
             status_code=403,
             detail="You can only publish quizzes for your own courses"
         )
 
-    # Check whether quiz has questions
     question_count = db.query(Question).filter(
         Question.quiz_id == quiz_id
     ).count()
@@ -123,7 +133,6 @@ def publish_quiz(
             detail="Add at least one question before publishing the quiz"
         )
 
-    # Publish quiz
     quiz.is_published = True
 
     db.commit()
@@ -132,52 +141,67 @@ def publish_quiz(
     return quiz
 
 
-# GET ALL QUIZZES - PUBLIC
+# ============================================================
+# GET ALL PUBLIC QUIZZES
+# Both quiz and course must be published
+# ============================================================
+
 @router.get("/", response_model=list[QuizResponse])
 def get_quizzes(
     db: Session = Depends(get_db)
 ):
-
-    quizzes = db.query(Quiz).filter(
-    Quiz.is_published.is_(True)
-    ).all()
+    quizzes = (
+        db.query(Quiz)
+        .join(Course, Quiz.course_id == Course.id)
+        .filter(
+            Quiz.is_published.is_(True),
+            Course.is_published.is_(True)
+        )
+        .all()
+    )
 
     return quizzes
 
 
+# ============================================================
 # GET QUIZ BY ID - PUBLIC
+# Both quiz and course must be published
+# ============================================================
+
 @router.get("/{quiz_id}", response_model=QuizResponse)
 def get_quiz(
     quiz_id: int,
     db: Session = Depends(get_db)
 ):
-
-    quiz = db.query(Quiz).filter(
-        Quiz.id == quiz_id
-    ).first()
+    quiz = (
+        db.query(Quiz)
+        .join(Course, Quiz.course_id == Course.id)
+        .filter(
+            Quiz.id == quiz_id,
+            Quiz.is_published.is_(True),
+            Course.is_published.is_(True)
+        )
+        .first()
+    )
 
     if not quiz:
         raise HTTPException(
             status_code=404,
             detail="Quiz not found"
-    )
-
-    if not quiz.is_published:
-        raise HTTPException(
-            status_code=404,
-            detail="Quiz not found"
-    )
+        )
 
     return quiz
 
 
+# ============================================================
 # GET INSTRUCTOR PERFORMANCE - INSTRUCTOR ONLY
+# ============================================================
+
 @router.get("/instructor/performance")
 def get_instructor_performance(
     db: Session = Depends(get_db),
     current_user: User = Depends(require_role("instructor"))
 ):
-    # Fetch attempts only for quizzes belonging to this instructor.
     attempt_rows = (
         db.query(Attempt, Quiz, Course, User)
         .join(Quiz, Attempt.quiz_id == Quiz.id)
@@ -201,13 +225,10 @@ def get_instructor_performance(
         }
 
     percentages = []
-
     quiz_data = {}
     student_data = {}
 
     for attempt, quiz, course, student in attempt_rows:
-
-        # Calculate percentage for this attempt.
         percentage = (
             (attempt.score / attempt.total_questions) * 100
             if attempt.total_questions > 0
@@ -216,7 +237,7 @@ def get_instructor_performance(
 
         percentages.append(percentage)
 
-        # Quiz-wise performance.
+        # Quiz-wise performance
         if quiz.id not in quiz_data:
             quiz_data[quiz.id] = {
                 "quiz_id": quiz.id,
@@ -229,7 +250,7 @@ def get_instructor_performance(
         quiz_data[quiz.id]["total_attempts"] += 1
         quiz_data[quiz.id]["scores"].append(percentage)
 
-        # Student-wise performance.
+        # Student-wise performance
         if student.id not in student_data:
             student_data[student.id] = {
                 "student_id": student.id,
@@ -241,7 +262,7 @@ def get_instructor_performance(
         student_data[student.id]["total_attempts"] += 1
         student_data[student.id]["scores"].append(percentage)
 
-    # Format quiz-wise results.
+    # Format quiz-wise results
     quiz_performance = []
 
     for quiz in quiz_data.values():
@@ -257,7 +278,7 @@ def get_instructor_performance(
             "lowest_score": round(min(scores), 2)
         })
 
-    # Format student-wise results.
+    # Format student-wise results
     student_performance = []
 
     for student in student_data.values():
@@ -282,8 +303,10 @@ def get_instructor_performance(
     }
 
 
-
+# ============================================================
 # ADD QUESTION - COURSE OWNER INSTRUCTOR ONLY
+# ============================================================
+
 @router.post(
     "/{quiz_id}/questions",
     response_model=QuestionResponse,
@@ -295,7 +318,6 @@ def add_question(
     db: Session = Depends(get_db),
     current_user: User = Depends(require_role("instructor"))
 ):
-
     quiz = db.query(Quiz).filter(
         Quiz.id == quiz_id
     ).first()
@@ -339,7 +361,12 @@ def add_question(
     return new_question
 
 
+# ============================================================
 # GET QUIZ QUESTIONS - PUBLIC
+# Both quiz and course must be published
+# Correct answers are not exposed by QuestionResponse
+# ============================================================
+
 @router.get(
     "/{quiz_id}/questions",
     response_model=list[QuestionResponse]
@@ -348,22 +375,22 @@ def get_quiz_questions(
     quiz_id: int,
     db: Session = Depends(get_db)
 ):
-
-    quiz = db.query(Quiz).filter(
-        Quiz.id == quiz_id
-    ).first()
+    quiz = (
+        db.query(Quiz)
+        .join(Course, Quiz.course_id == Course.id)
+        .filter(
+            Quiz.id == quiz_id,
+            Quiz.is_published.is_(True),
+            Course.is_published.is_(True)
+        )
+        .first()
+    )
 
     if not quiz:
         raise HTTPException(
             status_code=404,
             detail="Quiz not found"
-    )
-
-    if not quiz.is_published:
-        raise HTTPException(
-            status_code=404,
-            detail="Quiz not found"
-    )
+        )
 
     questions = db.query(Question).filter(
         Question.quiz_id == quiz_id
@@ -372,7 +399,10 @@ def get_quiz_questions(
     return questions
 
 
+# ============================================================
 # SUBMIT QUIZ - STUDENTS ONLY
+# ============================================================
+
 @router.post(
     "/{quiz_id}/submit/{student_id}",
     response_model=AttemptResponse,
@@ -385,7 +415,6 @@ def submit_quiz(
     db: Session = Depends(get_db),
     current_user: User = Depends(require_role("student"))
 ):
-
     # Prevent submitting on behalf of another student
     if student_id != current_user.id:
         raise HTTPException(
@@ -401,13 +430,24 @@ def submit_quiz(
         raise HTTPException(
             status_code=404,
             detail="Quiz not found"
-    )
+        )
 
     if not quiz.is_published:
         raise HTTPException(
             status_code=403,
             detail="This quiz is not published yet"
-    )
+        )
+
+    # Ensure the associated course is published
+    course = db.query(Course).filter(
+        Course.id == quiz.course_id
+    ).first()
+
+    if not course or not course.is_published:
+        raise HTTPException(
+            status_code=403,
+            detail="This course is not published yet"
+        )
 
     # Check course enrollment
     enrollment = db.query(Enrollment).filter(
@@ -438,7 +478,6 @@ def submit_quiz(
     answered_question_ids = set()
 
     for answer in submission.answers:
-
         question = question_map.get(answer.question_id)
 
         if not question:
@@ -475,6 +514,7 @@ def submit_quiz(
             "is_correct": is_correct
         })
 
+    # Create attempt and save all answers in one transaction
     new_attempt = Attempt(
         student_id=current_user.id,
         quiz_id=quiz_id,
@@ -483,11 +523,9 @@ def submit_quiz(
     )
 
     db.add(new_attempt)
-    db.commit()
-    db.refresh(new_attempt)
+    db.flush()
 
     for record in answer_records:
-
         new_answer = AttemptAnswer(
             attempt_id=new_attempt.id,
             question_id=record["question_id"],
@@ -499,11 +537,15 @@ def submit_quiz(
         db.add(new_answer)
 
     db.commit()
+    db.refresh(new_attempt)
 
     return new_attempt
 
 
+# ============================================================
 # GET STUDENT ATTEMPTS - OWN RECORDS ONLY
+# ============================================================
+
 @router.get(
     "/attempts/student/{student_id}",
     response_model=list[AttemptResponse]
@@ -513,7 +555,6 @@ def get_student_attempts(
     db: Session = Depends(get_db),
     current_user: User = Depends(require_role("student"))
 ):
-
     if student_id != current_user.id:
         raise HTTPException(
             status_code=403,
@@ -529,7 +570,10 @@ def get_student_attempts(
     return attempts
 
 
+# ============================================================
 # GET SINGLE ATTEMPT - OWN RECORDS ONLY
+# ============================================================
+
 @router.get(
     "/attempts/{attempt_id}",
     response_model=AttemptResponse
@@ -539,7 +583,6 @@ def get_attempt(
     db: Session = Depends(get_db),
     current_user: User = Depends(require_role("student"))
 ):
-
     attempt = db.query(Attempt).filter(
         Attempt.id == attempt_id,
         Attempt.student_id == current_user.id
@@ -554,7 +597,10 @@ def get_attempt(
     return attempt
 
 
+# ============================================================
 # REVIEW ATTEMPT - OWN RECORDS ONLY
+# ============================================================
+
 @router.get(
     "/attempts/{attempt_id}/review",
     response_model=QuizReviewResponse
@@ -564,7 +610,6 @@ def review_quiz_attempt(
     db: Session = Depends(get_db),
     current_user: User = Depends(require_role("student"))
 ):
-
     attempt = db.query(Attempt).filter(
         Attempt.id == attempt_id,
         Attempt.student_id == current_user.id
@@ -576,20 +621,19 @@ def review_quiz_attempt(
             detail="Attempt not found"
         )
 
-    answer_rows = db.query(
-        AttemptAnswer,
-        Question
-    ).join(
-        Question,
-        AttemptAnswer.question_id == Question.id
-    ).filter(
-        AttemptAnswer.attempt_id == attempt_id
-    ).all()
+    answer_rows = (
+        db.query(AttemptAnswer, Question)
+        .join(
+            Question,
+            AttemptAnswer.question_id == Question.id
+        )
+        .filter(AttemptAnswer.attempt_id == attempt_id)
+        .all()
+    )
 
     answer_reviews = []
 
     for answer_record, question in answer_rows:
-
         answer_reviews.append(
             AnswerReview(
                 question_id=question.id,
