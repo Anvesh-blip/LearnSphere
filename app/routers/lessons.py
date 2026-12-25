@@ -2,6 +2,7 @@
 import re
 import uuid
 from pathlib import Path
+from urllib.parse import quote
 
 from fastapi import (
     APIRouter,
@@ -10,11 +11,17 @@ from fastapi import (
     UploadFile,
     File,
 )
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response
 from sqlalchemy.orm import Session
 
-from app.db.database import get_db
 from app.core.dependencies import get_current_user, require_role
+from app.core.storage import (
+    get_storage_backend,
+    upload_file,
+    download_file,
+    delete_file,
+)
+from app.db.database import get_db
 from app.models.user import User
 from app.models.course import Course
 from app.models.lesson import Lesson
@@ -41,7 +48,7 @@ UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
 def get_pdf_path(storage_name: str):
     """
     Validate the generated PDF storage filename
-    and return its file path.
+    and return its local file path.
     """
 
     if not storage_name:
@@ -52,6 +59,15 @@ def get_pdf_path(storage_name: str):
 
     return UPLOAD_DIR / storage_name
 
+
+def get_pdf_storage_path(storage_name: str) -> str:
+    """Return the object path used in Supabase Storage."""
+    return f"lessons/{storage_name}"
+
+
+# --------------------------------------------------
+# COURSE ACCESS VALIDATION
+# --------------------------------------------------
 
 def check_course_access(
     course: Course,
@@ -223,18 +239,30 @@ async def upload_lesson_pdf(
                 detail="Invalid PDF file"
             )
 
-        # Generate unique storage filename.
+        # Generate a unique storage filename.
         safe_filename = f"{uuid.uuid4().hex}.pdf"
-
         file_path = UPLOAD_DIR / safe_filename
+
+        backend = get_storage_backend()
+        storage_path = get_pdf_storage_path(safe_filename)
 
         # Remember the previous PDF filename.
         old_storage_name = lesson.pdf_storage_name
 
         try:
 
-            # Save new PDF file.
-            file_path.write_bytes(file_content)
+            # Save the new PDF to the configured storage backend.
+            if backend == "supabase":
+
+                upload_file(
+                    storage_path,
+                    file_content,
+                    "application/pdf"
+                )
+
+            else:
+
+                file_path.write_bytes(file_content)
 
             # Update database metadata.
             lesson.pdf_url = (
@@ -242,7 +270,6 @@ async def upload_lesson_pdf(
             )
 
             lesson.pdf_filename = original_filename
-
             lesson.pdf_storage_name = safe_filename
 
             db.commit()
@@ -251,22 +278,45 @@ async def upload_lesson_pdf(
 
             db.rollback()
 
-            # Remove newly uploaded file if saving failed.
-            if file_path.is_file():
-                file_path.unlink()
+            # Remove the newly uploaded file if saving failed.
+            try:
+
+                if backend == "supabase":
+
+                    delete_file(storage_path)
+
+                elif file_path.is_file():
+
+                    file_path.unlink()
+
+            except Exception:
+                pass
 
             raise HTTPException(
                 status_code=500,
                 detail="Could not save PDF"
             )
 
-        # Delete previous PDF after successful commit.
-        old_path = get_pdf_path(old_storage_name)
+        # Delete the previous PDF only after successful commit.
+        if old_storage_name and old_storage_name != safe_filename:
 
-        if old_path and old_path != file_path and old_path.is_file():
             try:
-                old_path.unlink()
-            except OSError:
+
+                if backend == "supabase":
+
+                    if get_pdf_path(old_storage_name) is not None:
+                        delete_file(
+                            get_pdf_storage_path(old_storage_name)
+                        )
+
+                else:
+
+                    old_path = get_pdf_path(old_storage_name)
+
+                    if old_path and old_path.is_file():
+                        old_path.unlink()
+
+            except Exception:
                 pass
 
         db.refresh(lesson)
@@ -321,15 +371,47 @@ def get_lesson_pdf(
             detail="No PDF available"
         )
 
-    file_path = get_pdf_path(lesson.pdf_storage_name)
-
-    if file_path is None:
+    # Validate generated storage filename.
+    if get_pdf_path(lesson.pdf_storage_name) is None:
         raise HTTPException(
             status_code=404,
             detail="PDF not found"
         )
 
-    if not file_path.is_file():
+    backend = get_storage_backend()
+
+    # Supabase Storage download.
+    if backend == "supabase":
+
+        try:
+
+            file_content = download_file(
+                get_pdf_storage_path(lesson.pdf_storage_name)
+            )
+
+        except Exception:
+
+            raise HTTPException(
+                status_code=404,
+                detail="PDF file not found"
+            )
+
+        filename = lesson.pdf_filename or "lesson-material.pdf"
+
+        return Response(
+            content=file_content,
+            media_type="application/pdf",
+            headers={
+                "Content-Disposition": (
+                    f"inline; filename*=UTF-8''{quote(filename)}"
+                )
+            }
+        )
+
+    # Local storage download.
+    file_path = get_pdf_path(lesson.pdf_storage_name)
+
+    if file_path is None or not file_path.is_file():
         raise HTTPException(
             status_code=404,
             detail="PDF file not found"
@@ -522,12 +604,26 @@ def delete_lesson(
     db.commit()
 
     # Delete PDF only after successful database deletion.
-    old_path = get_pdf_path(storage_name)
+    if storage_name and get_pdf_path(storage_name) is not None:
 
-    if old_path and old_path.is_file():
         try:
-            old_path.unlink()
-        except OSError:
+
+            backend = get_storage_backend()
+
+            if backend == "supabase":
+
+                delete_file(
+                    get_pdf_storage_path(storage_name)
+                )
+
+            else:
+
+                old_path = get_pdf_path(storage_name)
+
+                if old_path and old_path.is_file():
+                    old_path.unlink()
+
+        except Exception:
             pass
 
     return {
