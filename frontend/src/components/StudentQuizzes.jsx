@@ -1,8 +1,7 @@
-
+﻿
 import { useCallback, useEffect, useState } from "react";
 import "./StudentQuizzes.css";
-
-const API_URL = "http://127.0.0.1:8000";
+import { API_URL } from '../api';
 
 function StudentQuizzes({ user }) {
   const [quizzes, setQuizzes] = useState([]);
@@ -273,7 +272,7 @@ function StudentQuizzes({ user }) {
             ) : (
               quizzes.map((quiz) => (
                 <div className="quiz-card" key={quiz.id}>
-                  <div className="quiz-card-icon">✦</div>
+                  <div className="quiz-card-icon">âœ¦</div>
 
                   <span className="quiz-status">Published</span>
 
@@ -288,7 +287,7 @@ function StudentQuizzes({ user }) {
                     <span>Course #{quiz.course_id}</span>
 
                     <button onClick={() => openQuiz(quiz)}>
-                      Start quiz →
+                      Start quiz â†’
                     </button>
                   </div>
                 </div>
@@ -374,7 +373,7 @@ function StudentQuizzes({ user }) {
                         onClick={() => openAttemptReview(attempt)}
                         disabled={loadingReview}
                       >
-                        Review answers →
+                        Review answers â†’
                       </button>
                     </div>
                   );
@@ -393,7 +392,7 @@ function StudentQuizzes({ user }) {
             className="quiz-back-button"
             onClick={backToQuizzes}
           >
-            ← Back to quizzes
+            â† Back to quizzes
           </button>
 
           {!review && (
@@ -499,7 +498,7 @@ function StudentQuizzes({ user }) {
           {/* Quiz Result and Answer Review */}
           {review && (
             <div className="quiz-result">
-              <div className="quiz-result-icon">✓</div>
+              <div className="quiz-result-icon">âœ“</div>
 
               <span className="quiz-eyebrow">QUIZ COMPLETED</span>
 
@@ -560,3 +559,4 @@ function StudentQuizzes({ user }) {
 }
 
 export default StudentQuizzes;
+

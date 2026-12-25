@@ -1,10 +1,9 @@
-
+﻿
 import { useEffect, useState } from 'react'
 import './StudentDashboard.css'
 import StudentQuizzes from './StudentQuizzes'
 import StudentAssignments from './StudentAssignments'
-
-const API_URL = 'http://127.0.0.1:8000'
+import { API_URL } from '../api'
 
 function StudentDashboard({ user, onLogout }) {
   const firstLetter = user?.full_name?.charAt(0).toUpperCase() || 'S'
@@ -457,27 +456,27 @@ function StudentDashboard({ user, onLogout }) {
 
         <nav className="sidebar-nav">
           <a href="#dashboard" className="nav-link active">
-            <span>▦</span> Dashboard
+            <span>â–¦</span> Dashboard
           </a>
 
           <a href="#my-courses-section" className="nav-link">
-            <span>▤</span> My Courses
+            <span>â–¤</span> My Courses
           </a>
 
           <a href="#explore-courses-section" className="nav-link">
-            <span>⌕</span> Explore Courses
+            <span>âŒ•</span> Explore Courses
           </a>
 
           <a href="#progress-section" className="nav-link">
-            <span>◷</span> My Progress
+            <span>â—·</span> My Progress
           </a>
 
           <a href="#quizzes-section" className="nav-link">
-            <span>▣</span> Quizzes
+            <span>â–£</span> Quizzes
           </a>
 
           <a href="#assignments-section" className="nav-link">
-            <span>📋</span> Assignments
+            <span>ðŸ“‹</span> Assignments
           </a>
         </nav>
 
@@ -492,7 +491,7 @@ function StudentDashboard({ user, onLogout }) {
           </div>
 
           <button className="logout-button" onClick={onLogout}>
-            ↪ <span>Logout</span>
+            â†ª <span>Logout</span>
           </button>
         </div>
       </aside>
@@ -521,13 +520,13 @@ function StudentDashboard({ user, onLogout }) {
           <section className="welcome-banner">
             <div>
               <span className="banner-label">YOUR LEARNING SPACE</span>
-              <h1>Welcome back, {user?.full_name}! 👋</h1>
+              <h1>Welcome back, {user?.full_name}! ðŸ‘‹</h1>
               <p>
                 Continue your learning journey and achieve your goals.
               </p>
             </div>
 
-            <div className="banner-decoration">✦</div>
+            <div className="banner-decoration">âœ¦</div>
           </section>
 
           {/* OVERVIEW */}
@@ -539,53 +538,53 @@ function StudentDashboard({ user, onLogout }) {
           <section className="dashboard-cards">
             <a href="#my-courses-section" className="dashboard-card">
               <div className="card-top">
-                <div className="card-icon purple">▤</div>
-                <span className="card-arrow">↗</span>
+                <div className="card-icon purple">â–¤</div>
+                <span className="card-arrow">â†—</span>
               </div>
               <h3>My Courses</h3>
               <p>You are enrolled in {courses.length} course(s).</p>
-              <span className="card-action">View my courses →</span>
+              <span className="card-action">View my courses â†’</span>
             </a>
 
             <a href="#explore-courses-section" className="dashboard-card">
               <div className="card-top">
-                <div className="card-icon orange">⌕</div>
-                <span className="card-arrow">↗</span>
+                <div className="card-icon orange">âŒ•</div>
+                <span className="card-arrow">â†—</span>
               </div>
               <h3>Explore Courses</h3>
               <p>Discover published courses and start learning.</p>
-              <span className="card-action">Browse courses →</span>
+              <span className="card-action">Browse courses â†’</span>
             </a>
 
             <a href="#progress-section" className="dashboard-card">
               <div className="card-top">
-                <div className="card-icon green">◷</div>
-                <span className="card-arrow">↗</span>
+                <div className="card-icon green">â—·</div>
+                <span className="card-arrow">â†—</span>
               </div>
               <h3>My Progress</h3>
               <p>Keep track of your learning activities.</p>
-              <span className="card-action">View progress →</span>
+              <span className="card-action">View progress â†’</span>
             </a>
 
             <a href="#quizzes-section" className="dashboard-card">
               <div className="card-top">
-                <div className="card-icon orange">▣</div>
-                <span className="card-arrow">↗</span>
+                <div className="card-icon orange">â–£</div>
+                <span className="card-arrow">â†—</span>
               </div>
               <h3>Quizzes</h3>
               <p>Practice your knowledge and test your skills.</p>
-              <span className="card-action">View quizzes →</span>
+              <span className="card-action">View quizzes â†’</span>
             </a>
 
             {/* ASSIGNMENTS DASHBOARD CARD */}
             <a href="#assignments-section" className="dashboard-card">
               <div className="card-top">
-                <div className="card-icon purple">📋</div>
-                <span className="card-arrow">↗</span>
+                <div className="card-icon purple">ðŸ“‹</div>
+                <span className="card-arrow">â†—</span>
               </div>
               <h3>Assignments</h3>
               <p>View assignments, submit your work and check your results.</p>
-              <span className="card-action">View assignments →</span>
+              <span className="card-action">View assignments â†’</span>
             </a>
           </section>
 
@@ -652,7 +651,7 @@ function StudentDashboard({ user, onLogout }) {
                           justifyContent: 'space-between',
                           alignItems: 'center',
                         }}>
-                          <div className="card-icon purple">▤</div>
+                          <div className="card-icon purple">â–¤</div>
                           <span style={{
                             fontSize: '12px',
                             fontWeight: '600',
@@ -684,11 +683,11 @@ function StudentDashboard({ user, onLogout }) {
                           alignItems: 'center',
                           gap: '12px',
                         }}>
-                          <strong>₹{course.price ?? 0}</strong>
+                          <strong>â‚¹{course.price ?? 0}</strong>
 
                           {enrolled ? (
                             <span style={{ color: '#15803d', fontWeight: '600' }}>
-                              ✓ Enrolled
+                              âœ“ Enrolled
                             </span>
                           ) : (
                             <button
@@ -755,7 +754,7 @@ function StudentDashboard({ user, onLogout }) {
                           alignItems: 'center',
                           marginBottom: '18px',
                         }}>
-                          <div className="card-icon purple">▤</div>
+                          <div className="card-icon purple">â–¤</div>
                           <span style={{
                             fontSize: '12px',
                             fontWeight: '600',
@@ -793,13 +792,13 @@ function StudentDashboard({ user, onLogout }) {
                           alignItems: 'center',
                           gap: '10px',
                         }}>
-                          <strong>₹{enrollment.course?.price ?? 0}</strong>
+                          <strong>â‚¹{enrollment.course?.price ?? 0}</strong>
                           <span style={{
                             color: '#15803d',
                             fontSize: '13px',
                             fontWeight: '600',
                           }}>
-                            ✓ Enrolled
+                            âœ“ Enrolled
                           </span>
                         </div>
 
@@ -808,7 +807,7 @@ function StudentDashboard({ user, onLogout }) {
                           style={{ marginTop: '18px', width: '100%' }}
                           onClick={() => handleViewLessons(enrollment.course)}
                         >
-                          View Lessons →
+                          View Lessons â†’
                         </button>
                       </div>
                     ))}
@@ -822,7 +821,7 @@ function StudentDashboard({ user, onLogout }) {
                   onClick={handleBackToCourses}
                   style={{ marginBottom: '22px' }}
                 >
-                  ← Back to My Courses
+                  â† Back to My Courses
                 </button>
 
                 <div className="section-intro">
@@ -904,7 +903,7 @@ function StudentDashboard({ user, onLogout }) {
                               fontSize: '12px',
                               fontWeight: '600',
                             }}>
-                              {completed ? '✓ Completed' : 'Not completed'}
+                              {completed ? 'âœ“ Completed' : 'Not completed'}
                             </span>
                           </div>
 
@@ -928,7 +927,7 @@ function StudentDashboard({ user, onLogout }) {
                                   fontWeight: '600',
                                 }}
                               >
-                                ▶ Watch lesson video
+                                â–¶ Watch lesson video
                               </a>
                             </div>
                           )}
@@ -949,7 +948,7 @@ function StudentDashboard({ user, onLogout }) {
                               >
                                 {openingPdfId === lesson.id
                                   ? 'Opening PDF...'
-                                  : '📄 View Lesson PDF'}
+                                  : 'ðŸ“„ View Lesson PDF'}
                               </button>
 
                               {lesson.pdf_filename && (
@@ -973,7 +972,7 @@ function StudentDashboard({ user, onLogout }) {
                                 color: '#15803d',
                                 fontWeight: '600',
                               }}>
-                                ✓ You have completed this lesson
+                                âœ“ You have completed this lesson
                               </span>
                             ) : (
                               <button
@@ -1005,13 +1004,13 @@ function StudentDashboard({ user, onLogout }) {
 
             <div className="dashboard-cards" style={{ marginBottom: '24px' }}>
               <div className="dashboard-card">
-                <div className="card-icon green">✓</div>
+                <div className="card-icon green">âœ“</div>
                 <h3>Completed Lessons</h3>
                 <p>{completedLessons.length} lessons completed</p>
               </div>
 
               <div className="dashboard-card">
-                <div className="card-icon purple">▤</div>
+                <div className="card-icon purple">â–¤</div>
                 <h3>Enrolled Courses</h3>
                 <p>{progress.length} courses tracked</p>
               </div>
@@ -1105,7 +1104,7 @@ function StudentDashboard({ user, onLogout }) {
                   <h3>Getting Started</h3>
                   <p>Make the most of your learning experience.</p>
                 </div>
-                <span className="sparkle">✧</span>
+                <span className="sparkle">âœ§</span>
               </div>
 
               <div className="step-item">
@@ -1165,7 +1164,7 @@ function StudentDashboard({ user, onLogout }) {
 
           {/* FOOTER */}
           <footer className="dashboard-footer">
-            © 2026 LearnSphere LMS. All rights reserved.
+            Â© 2026 LearnSphere LMS. All rights reserved.
           </footer>
         </div>
       </main>
@@ -1174,3 +1173,4 @@ function StudentDashboard({ user, onLogout }) {
 }
 
 export default StudentDashboard
+

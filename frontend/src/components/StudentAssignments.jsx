@@ -1,7 +1,6 @@
-
+﻿
 import { useEffect, useState } from 'react'
-
-const API_URL = 'http://127.0.0.1:8000'
+import { API_URL } from '../api'
 
 function StudentAssignments({ courses }) {
   const [selectedCourseId, setSelectedCourseId] = useState('')
@@ -576,3 +575,4 @@ function StudentAssignments({ courses }) {
 }
 
 export default StudentAssignments
+

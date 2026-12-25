@@ -1,8 +1,7 @@
-
+﻿
 import { useState, useEffect, useCallback } from 'react'
 import './InstructorDashboard.css'
-
-const API_URL = 'http://127.0.0.1:8000'
+import { API_URL } from '../api'
 
 function InstructorDashboard({ user, onLogout }) {
   // GENERAL DASHBOARD STATE
@@ -95,13 +94,13 @@ function InstructorDashboard({ user, onLogout }) {
 
   // SIDEBAR MENU
   const menuItems = [
-    { name: 'Overview', icon: '▦' },
-    { name: 'My Courses', icon: '▤' },
-    { name: 'Lessons', icon: '▣' },
-    { name: 'Quizzes', icon: '✎' },
-    { name: 'Assignments', icon: '📋' },
-    { name: 'Students', icon: '♙' },
-    { name: 'Performance', icon: '▥' },
+    { name: 'Overview', icon: 'â–¦' },
+    { name: 'My Courses', icon: 'â–¤' },
+    { name: 'Lessons', icon: 'â–£' },
+    { name: 'Quizzes', icon: 'âœŽ' },
+    { name: 'Assignments', icon: 'ðŸ“‹' },
+    { name: 'Students', icon: 'â™™' },
+    { name: 'Performance', icon: 'â–¥' },
   ]
 
   const firstName = user?.full_name?.split(' ')[0] || 'Instructor'
@@ -1093,7 +1092,7 @@ function InstructorDashboard({ user, onLogout }) {
           </div>
 
           <button className="instructor-logout" onClick={onLogout}>
-            ↪ Sign Out
+            â†ª Sign Out
           </button>
         </div>
       </aside>
@@ -1128,7 +1127,7 @@ function InstructorDashboard({ user, onLogout }) {
                 Manage your courses and help students achieve their goals.
               </p>
             </div>
-            <div className="instructor-welcome-icon">🎓</div>
+            <div className="instructor-welcome-icon">ðŸŽ“</div>
           </section>
 
           {/* SUCCESS MESSAGE */}
@@ -1223,7 +1222,7 @@ function InstructorDashboard({ user, onLogout }) {
                   <div className="instructor-course-card" key={course.id}>
                     <h3>{course.title}</h3>
                     <p>{course.description}</p>
-                    <p>Price: ₹{course.price}</p>
+                    <p>Price: â‚¹{course.price}</p>
                     <span>
                       {course.is_published ? 'Published' : 'Draft'}
                     </span>
@@ -1432,7 +1431,7 @@ function InstructorDashboard({ user, onLogout }) {
                             </>
                           ) : (
                             <span className="instructor-published-label">
-                              ✓ Quiz Published
+                              âœ“ Quiz Published
                             </span>
                           )}
                         </div>
@@ -2029,7 +2028,7 @@ function InstructorDashboard({ user, onLogout }) {
                     onClick={() => setShowCourseModal(false)}
                     type="button"
                   >
-                    ×
+                    Ã—
                   </button>
                 </div>
 
@@ -2069,7 +2068,7 @@ function InstructorDashboard({ user, onLogout }) {
                   </div>
 
                   <div className="instructor-form-group">
-                    <label>Course Price (₹)</label>
+                    <label>Course Price (â‚¹)</label>
                     <input
                       type="number"
                       min="0"
@@ -2124,7 +2123,7 @@ function InstructorDashboard({ user, onLogout }) {
                     type="button"
                     onClick={() => setShowLessonModal(false)}
                   >
-                    ×
+                    Ã—
                   </button>
                 </div>
 
@@ -2237,7 +2236,7 @@ function InstructorDashboard({ user, onLogout }) {
                     onClick={() => setShowQuizModal(false)}
                     disabled={quizSaving}
                   >
-                    ×
+                    Ã—
                   </button>
                 </div>
 
@@ -2350,7 +2349,7 @@ function InstructorDashboard({ user, onLogout }) {
                     }}
                     disabled={questionSaving}
                   >
-                    ×
+                    Ã—
                   </button>
                 </div>
 
@@ -2456,7 +2455,7 @@ function InstructorDashboard({ user, onLogout }) {
 
           {/* FOOTER */}
           <footer className="instructor-footer">
-            © 2026 LearnSphere LMS. All rights reserved.
+            Â© 2026 LearnSphere LMS. All rights reserved.
           </footer>
         </div>
       </main>
@@ -2465,3 +2464,4 @@ function InstructorDashboard({ user, onLogout }) {
 }
 
 export default InstructorDashboard
+

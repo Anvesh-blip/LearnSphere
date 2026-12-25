@@ -1,6 +1,7 @@
-
+﻿
 import { useState } from 'react'
 import './App.css'
+import { API_URL } from './api'
 
 import StudentDashboard from './components/StudentDashboard'
 import InstructorDashboard from './components/InstructorDashboard'
@@ -29,7 +30,7 @@ function App() {
 
     try {
       const response = await fetch(
-        'http://127.0.0.1:8000/auth/login',
+        `${API_URL}/auth/login`,
         {
           method: 'POST',
           headers: {
@@ -48,7 +49,7 @@ function App() {
         sessionStorage.setItem('access_token', data.access_token)
 
         const profileResponse = await fetch(
-          'http://127.0.0.1:8000/users/me',
+          `${API_URL}/users/me`,
           {
             headers: {
               Authorization: `Bearer ${data.access_token}`,
@@ -163,3 +164,4 @@ function App() {
 }
 
 export default App
+
