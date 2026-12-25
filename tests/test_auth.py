@@ -51,3 +51,11 @@ def test_short_password():
     response = client.post("/auth/register", json=user)
 
     assert response.status_code == 422
+
+def test_public_registration_cannot_create_instructor():
+    user = create_user_data()
+    user["role"] = "instructor"
+
+    response = client.post("/auth/register", json=user)
+
+    assert response.status_code == 422

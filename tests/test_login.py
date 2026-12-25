@@ -1,5 +1,7 @@
+from datetime import datetime, timedelta, timezone
+import jwt
+from app.core.config import SECRET_KEY, ALGORITHM
 from uuid import uuid4
-
 from fastapi.testclient import TestClient
 from app.main import app
 
@@ -90,3 +92,35 @@ def test_login_inactive_user():
     )
 
     assert response.status_code == 403
+
+def test_users_me_without_token():
+    response = client.get("/users/me")
+
+    assert response.status_code == 401
+
+def test_users_me_with_invalid_token():
+    response = client.get(
+        "/users/me",
+        headers={"Authorization": "Bearer invalid_token"}
+    )
+
+    assert response.status_code == 401
+
+def test_users_me_with_expired_token():
+    expired_payload = {
+        "sub": "1",
+        "exp": datetime.now(timezone.utc) - timedelta(minutes=5)
+    }
+
+    expired_token = jwt.encode(
+        expired_payload,
+        SECRET_KEY,
+        algorithm=ALGORITHM
+    )
+
+    response = client.get(
+        "/users/me",
+        headers={"Authorization": f"Bearer {expired_token}"}
+    )
+
+    assert response.status_code == 401

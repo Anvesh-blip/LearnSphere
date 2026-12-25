@@ -1,4 +1,4 @@
-
+from typing import Literal
 from pydantic import BaseModel, EmailStr, Field, ConfigDict
 
 
@@ -6,7 +6,7 @@ class UserCreate(BaseModel):
     full_name: str = Field(min_length=2, max_length=100)
     email: EmailStr
     password: str = Field(min_length=8)
-    role: str = Field(pattern="^(student|instructor)$")
+    role: Literal["student"] = "student"
 
 
 class UserResponse(BaseModel):

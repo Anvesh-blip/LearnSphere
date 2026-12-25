@@ -100,8 +100,6 @@ def get_instructor_students(
 
     return students
 
-
-
 # GET SINGLE ENROLLMENT - Student only
 @router.get("/{enrollment_id}", response_model=EnrollmentResponse)
 def get_enrollment(
